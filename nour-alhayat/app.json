@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "نور الحياة",
+    "slug": "nour-alhayat",
+    "scheme": "nour",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.personal.nouralhayat" },
+    "android": { "package": "com.personal.nouralhayat" },
+    "plugins": [
+      "expo-router",
+      ["expo-audio", { "enableBackgroundPlayback": true }],
+      ["expo-splash-screen", { "backgroundColor": "#0F0E0C", "image": "./assets/splash.png", "resizeMode": "contain" }]
+    ],
+    "experiments": { "typedRoutes": true },
+    "icon": "./assets/icon.png",
+    "web": { "favicon": "./assets/favicon.png" }
+  }
+}
