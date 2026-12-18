@@ -44,10 +44,10 @@ jobs:
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npx expo prebuild --platform android --no-install --non-interactive
       - name: Add R8 rules for Java desktop-only references
-      run: |
+        run: |
         printf "%s\n" "-dontwarn java.lang.management.BufferPoolMXBean" >> android/app/proguard-rules.pro
 
-    - name: Build release APK with Maven retry
+      - name: Build release APK with Maven retry
         run: |
           chmod +x android/gradlew
           set +e
