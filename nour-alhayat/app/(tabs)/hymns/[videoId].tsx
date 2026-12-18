@@ -108,6 +108,7 @@ export default function HymnPlayer() {
         const cacheVideo = { videoId, title: title ?? 'ترنيمة', channelTitle: '', thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, publishedAt: '' };
         setTimeout(() => {
           void downloadHymn(cacheVideo, 'audio')
+            .then((audioUri) => addToLibrary({ ...cacheVideo, type: 'audio', localUri: audioUri, downloadedAt: Date.now() }))
             .then(() => new Promise<void>((resolve) => setTimeout(resolve, 1000)))
             .then(() => downloadHymn(cacheVideo, 'video'))
             .then(() => addToLibrary({ ...cacheVideo, type: 'video', localUri: `${FileSystem.documentDirectory}hymns-video/${videoId}.mp4`, downloadedAt: Date.now() }))
