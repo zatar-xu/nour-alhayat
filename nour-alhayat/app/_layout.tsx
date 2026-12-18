@@ -7,12 +7,13 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { FontProvider } from '@/providers/FontProvider';
+import { Platform } from 'react-native';
 
-void SplashScreen.preventAutoHideAsync();
+if (Platform.OS !== 'web') void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   useEffect(() => {
-    void SplashScreen.hideAsync();
+    if (Platform.OS !== 'web') void SplashScreen.hideAsync();
     if (process.env.EXPO_OS === 'web' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.register(new URL('./sw.js', window.location.href), { scope: new URL('./', window.location.href).pathname }).catch(() => undefined);
     }

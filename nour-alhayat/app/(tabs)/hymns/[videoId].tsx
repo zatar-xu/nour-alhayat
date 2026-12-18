@@ -58,19 +58,24 @@ export default function HymnPlayer() {
   const [navigationItems, setNavigationItems] = useState<HymnVideo[]>([]);
   useEffect(() => {
     if (!sourceUri) return;
-    TrackPlayer.setupPlayer({});
-    TrackPlayer.setMediaItem({ id: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
-    TrackPlayer.setPlaybackSpeed(rate);
-    if (paused) TrackPlayer.pause(); else TrackPlayer.play();
+    let cancelled = false;
+    const start = async () => {
+      TrackPlayer.setupPlayer({});
+      if (cancelled) return;
+      await TrackPlayer.setMediaItem({ id: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
+      await TrackPlayer.setPlaybackSpeed(rate);
+      if (!cancelled) { if (paused) await TrackPlayer.pause(); else await TrackPlayer.play(); }
+    };
+    void start().catch(() => { if (!cancelled) setStreamError('تعذر تهيئة مشغل الصوت'); });
     const timer = setInterval(() => {
       const snapshot = TrackPlayer.getProgress();
       setCurrent(snapshot.position);
       if (snapshot.duration > 0 && duration !== snapshot.duration) { setDuration(snapshot.duration); void loadLyrics(snapshot.duration); }
       if (snapshot.duration > 0 && snapshot.position >= snapshot.duration - 0.3) void playNext();
-      setPaused(!TrackPlayer.isPlaying());
+      if (TrackPlayer.isPlaying() !== paused) setPaused(!TrackPlayer.isPlaying());
     }, 250);
     const stateSub = TrackPlayer.addEventListener(Event.PlaybackStateChanged, (event: any) => { if (event.state === 'ended') void playNext(); });
-    return () => { clearInterval(timer); stateSub.remove(); };
+    return () => { cancelled = true; clearInterval(timer); stateSub.remove(); void TrackPlayer.pause(); };
   }, [sourceUri]);
 
   useEffect(() => {
@@ -102,13 +107,12 @@ export default function HymnPlayer() {
         backgroundCacheRef.current = videoId;
         const cacheVideo = { videoId, title: title ?? 'ترنيمة', channelTitle: '', thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, publishedAt: '' };
         setTimeout(() => {
-          if (!TrackPlayer.isPlaying()) return;
           void downloadHymn(cacheVideo, 'audio')
-            .then(() => new Promise<void>((resolve) => setTimeout(resolve, 3000)))
+            .then(() => new Promise<void>((resolve) => setTimeout(resolve, 1000)))
             .then(() => downloadHymn(cacheVideo, 'video'))
             .then(() => addToLibrary({ ...cacheVideo, type: 'video', localUri: `${FileSystem.documentDirectory}hymns-video/${videoId}.mp4`, downloadedAt: Date.now() }))
             .catch(() => undefined);
-        }, 2500);
+        }, 1500);
       }
       if (!hasAudioFile) {
         try {

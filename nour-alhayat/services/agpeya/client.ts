@@ -1,5 +1,6 @@
 import { AGPEYA_HOURS } from '@/constants/agpeyaHours';
 import { AgpeyaHourContent, AgpeyaHourId, AgpeyaMidnightWatch, AgpeyaSection } from '@/types/agpeya';
+import agpeyaBundle from '@/data/agpeya-ar.json';
 
 const BASE_URL = (process.env.EXPO_PUBLIC_AGPEYA_API_URL?.trim() || 'https://api.coptic.io/api').replace(/\/$/, '');
 type JsonRecord = Record<string, unknown>;
@@ -78,7 +79,7 @@ function sectionFromValue(value: unknown, type: AgpeyaSection['type'], order: nu
   };
 }
 
-function mapSections(raw: unknown): AgpeyaSection[] {
+export function mapSections(raw: unknown): AgpeyaSection[] {
   if (isRecord(raw)) {
     const sections: AgpeyaSection[] = [];
     const add = (value: unknown, type: AgpeyaSection['type']) => {
@@ -157,6 +158,11 @@ function mapSections(raw: unknown): AgpeyaSection[] {
 }
 
 export async function fetchAgpeyaHour(hourId: AgpeyaHourId): Promise<AgpeyaHourContent> {
+  const bundled = (agpeyaBundle as Record<string, unknown>)[hourId];
+  if (bundled && !isRecord(bundled) || (bundled && !('error' in (bundled as Record<string, unknown>)))) {
+    const meta = AGPEYA_HOURS.find((hour) => hour.id === hourId);
+    if (meta) return { hourId, hourNameAr: meta.nameAr, sections: mapSections(bundled), fetchedAt: 0, source: 'bundled' };
+  }
   const raw = await fetchJson(`/agpeya/${hourId}?lang=ar`);
   const meta = AGPEYA_HOURS.find((hour) => hour.id === hourId);
   if (!meta) throw new Error('ساعة أجبيّة غير معروفة');
@@ -164,5 +170,7 @@ export async function fetchAgpeyaHour(hourId: AgpeyaHourId): Promise<AgpeyaHourC
 }
 
 export async function fetchMidnightWatch(watch: AgpeyaMidnightWatch): Promise<AgpeyaSection[]> {
+  const bundled = (agpeyaBundle as Record<string, unknown>).midnight;
+  if (bundled) return mapSections(bundled);
   return mapSections(await fetchJson(`/agpeya/midnight/watch/${watch}?lang=ar`));
 }

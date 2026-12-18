@@ -1,5 +1,6 @@
 import { BibleChapter, BibleVerse } from '@/types/bible';
 import { getBookById } from '@/constants/bibleBooks';
+import bibleBundle from '@/data/bible-ar-vd.json';
 
 const API_KEY = process.env.EXPO_PUBLIC_YOUVERSION_APP_KEY;
 const DEFAULT_BIBLE_ID = process.env.EXPO_PUBLIC_YOUVERSION_BIBLE_ID ?? '13';
@@ -90,7 +91,11 @@ function parseVerses(content: string): BibleVerse[] {
 
 export async function getChapter(bookId: string, chapter: number, versionId = DEFAULT_BIBLE_ID): Promise<BibleChapter> {
   if (!Number.isInteger(chapter) || chapter < 1) throw new Error('رقم الإصحاح غير صالح');
-  if (versionId === '13') return getVanDyckChapter(bookId, chapter);
+  if (versionId === '13') {
+    const bundled = (bibleBundle.books as Record<string, Record<string, BibleVerse[]>>)[bookId]?.[String(chapter)];
+    if (bundled?.length) return { bookId, bookName: getBookById(bookId)?.name ?? bookId, chapter, verses: bundled, versionId: '13', fetchedAt: 0 };
+    return getVanDyckChapter(bookId, chapter);
+  }
   if (!API_KEY) throw new Error('لم يتم ضبط EXPO_PUBLIC_YOUVERSION_APP_KEY');
 
   // Using raw fetch, package unavailable. YouVersion's chapter resource is metadata-only;

@@ -27,7 +27,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="agpeya" options={{ title: 'الأجبية', tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'flame' : 'flame-outline'} color={color as string} size={size} /> }} />
       <Tabs.Screen name="hymns" options={{ title: 'الترانيم', tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'musical-notes' : 'musical-notes-outline'} color={color as string} size={size} /> }} />
       <Tabs.Screen name="settings" options={{ href: null }} />
-      <Tabs.Screen name="mixer" options={{ href: null }} />
+      <Tabs.Screen name="mixer" options={{ title: 'الميكسر', tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'mic' : 'mic-outline'} color={color as string} size={size} /> }} />
     </Tabs>
   );
 }
