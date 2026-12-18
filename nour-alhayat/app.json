@@ -51,7 +51,8 @@
             "microphone"
           ]
         }
-      ]
+      ],
+      "./plugins/withAudioEffectsAndroid"
     ],
     "experiments": {
       "typedRoutes": true

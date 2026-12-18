@@ -18,6 +18,7 @@ import { getHymnLyrics } from '@/services/hymns/lyrics';
 import { HymnLyrics } from '@/types/lyrics';
 import { HymnVideo } from '@/types/hymn';
 import { LyricsBottomSheet } from '@/components/player/LyricsBottomSheet';
+import { getLocalHymnProgress, pauseLocalHymn, playLocalHymn, resumeLocalHymn, seekLocalHymn, stopLocalHymn } from '@/services/hymns/effectsPlayer';
 
 const POSITION_PREFIX = 'hymn-position:';
 const VISUAL_MODE_PREFIX = 'hymn-visual-mode:';
@@ -60,24 +61,29 @@ export default function HymnPlayer() {
   useEffect(() => {
     if (!sourceUri) return;
     let cancelled = false;
+    const localEffects = sourceUri.startsWith('file://') || sourceUri.startsWith('/');
     const start = async () => {
-      TrackPlayer.setupPlayer({});
-      if (cancelled) return;
-      TrackPlayer.setMediaItem({ mediaId: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
-      TrackPlayer.setPlaybackSpeed(rate);
-      if (resumeAtRef.current > 0) TrackPlayer.seekTo(resumeAtRef.current);
-      if (!cancelled) { if (paused) TrackPlayer.pause(); else TrackPlayer.play(); }
+      if (localEffects) {
+        await playLocalHymn(sourceUri, resumeAtRef.current);
+      } else {
+        TrackPlayer.setupPlayer({});
+        TrackPlayer.setMediaItem({ mediaId: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
+        TrackPlayer.setPlaybackSpeed(rate);
+        if (resumeAtRef.current > 0) TrackPlayer.seekTo(resumeAtRef.current);
+        if (!cancelled) { if (paused) TrackPlayer.pause(); else TrackPlayer.play(); }
+      }
     };
-    void start().catch(() => { if (!cancelled) setStreamError('تعذر تهيئة مشغل الصوت'); });
+    void start().catch(() => { if (!cancelled) setStreamError('تعذر تهيئة مشغل الصوت أو المؤثرات'); });
     const timer = setInterval(() => {
-      const snapshot = TrackPlayer.getProgress();
+      const snapshot = localEffects ? getLocalHymnProgress() : TrackPlayer.getProgress();
       setCurrent(snapshot.position);
       if (snapshot.duration > 0 && duration !== snapshot.duration) { setDuration(snapshot.duration); void loadLyrics(snapshot.duration); }
       if (snapshot.duration > 0 && snapshot.position >= snapshot.duration - 0.3) void playNext();
-      if (TrackPlayer.isPlaying() !== paused) setPaused(!TrackPlayer.isPlaying());
+      const isPlaying = localEffects ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
+      if (isPlaying !== !paused) setPaused(!isPlaying);
     }, 250);
-    const stateSub = TrackPlayer.addEventListener(Event.PlaybackStateChanged, (event: any) => { if (event.state === 'ended') void playNext(); });
-    return () => { cancelled = true; clearInterval(timer); stateSub.remove(); void TrackPlayer.pause(); };
+    const stateSub = TrackPlayer.addEventListener(Event.PlaybackStateChanged, (event: any) => { if (!localEffects && event.state === 'ended') void playNext(); });
+    return () => { cancelled = true; clearInterval(timer); stateSub.remove(); if (localEffects) void stopLocalHymn(); else void TrackPlayer.pause(); };
   }, [sourceUri]);
 
   useEffect(() => {
@@ -158,6 +164,8 @@ export default function HymnPlayer() {
     savePosition(nextPosition);
     if (visualMode === 'video') {
       visualVideoRef.current?.seek(nextPosition);
+    } else if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) {
+      void seekLocalHymn(nextPosition);
     } else {
       TrackPlayer.seekTo(nextPosition);
     }
@@ -177,7 +185,7 @@ export default function HymnPlayer() {
     if (next === 'video') {
       requestAnimationFrame(() => visualVideoRef.current?.seek(current || resumeAt));
     } else {
-      TrackPlayer.seekTo(current || resumeAt);
+      if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void seekLocalHymn(current || resumeAt); else TrackPlayer.seekTo(current || resumeAt);
     }
     setVisualMode(next);
     if (videoId) void AsyncStorage.setItem(`${VISUAL_MODE_PREFIX}${videoId}`, next);
@@ -209,7 +217,7 @@ export default function HymnPlayer() {
   const playNext = async () => {
     if (repeat === 'one') {
       if (visualMode === 'video') visualVideoRef.current?.seek(0);
-      else TrackPlayer.seekTo(0);
+      else if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void seekLocalHymn(0); else TrackPlayer.seekTo(0);
       setCurrent(0);
       setPaused(false);
       return;
@@ -282,7 +290,7 @@ export default function HymnPlayer() {
       <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 28, paddingVertical: 5 }}>
         <IconButton name="play-skip-back" color="#FFF" onPress={() => { void playPrevious(); }} />
         <IconButton name="play-back" color="#FFF" onPress={() => seekTo(current - 10)} />
-        <IconButton name={paused ? 'play' : 'pause'} size={48} color="#FFF" onPress={() => { const next = !paused; setPaused(next); if (next) TrackPlayer.pause(); else TrackPlayer.play(); }} />
+        <IconButton name={paused ? 'play' : 'pause'} size={48} color="#FFF" onPress={() => { const next = !paused; setPaused(next); if (next) { if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void pauseLocalHymn(); else TrackPlayer.pause(); } else { if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void resumeLocalHymn(); else TrackPlayer.play(); } }} />
         <IconButton name="play-forward" color="#FFF" onPress={() => seekTo(current + 10)} />
         <IconButton name="play-skip-forward" color="#FFF" onPress={() => { void playNext(); }} />
       </View>
