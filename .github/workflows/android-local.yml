@@ -35,10 +35,10 @@ jobs:
           cache-dependency-path: nour-alhayat/package-lock.json
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npx expo prebuild --platform android --no-install --non-interactive
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleRelease --no-daemon --stacktrace
+      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon --console=plain --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - uses: actions/upload-artifact@v4
         with:
           name: nour-alhayat-release-apk
-          path: nour-alhayat/android/app/build/outputs/apk/release/*.apk
+          path: nour-alhayat/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
