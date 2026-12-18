@@ -1,0 +1,11 @@
+export type MixerState = { channelVolumes: number[]; channelMutes: boolean[]; channelSolos: boolean[]; channelPans: number[]; master: number; echo: number; delay: number; bass: number; mid: number; treble: number; zone1: number; zone2: number; micPriority: boolean };
+export type MixerMeter = { level: number; peak: number; input: number; recording: boolean; duration: number };
+const N = 6; const DEFAULT_STATE: MixerState = { channelVolumes: Array(N).fill(0.8), channelMutes: Array(N).fill(false), channelSolos: Array(N).fill(false), channelPans: Array(N).fill(0), master: 0.8, echo: 0.15, delay: 0.2, bass: 0, mid: 0, treble: 0, zone1: 0.8, zone2: 0.8, micPriority: true };
+let state = clone(DEFAULT_STATE); let active = false; let startedAt = 0; let pausedAt = 0;
+function clone(v: MixerState): MixerState { return { ...v, channelVolumes: [...v.channelVolumes], channelMutes: [...v.channelMutes], channelSolos: [...v.channelSolos], channelPans: [...v.channelPans] }; }
+export function getMixerState() { return clone(state); } export function getDefaultMixerState() { return clone(DEFAULT_STATE); }
+export function getMixerMeter(): MixerMeter { const elapsed = active && startedAt ? (pausedAt || Date.now()) - startedAt : 0; return { level: 0, peak: 0, input: 0, recording: active && !pausedAt, duration: elapsed / 1000 }; }
+export async function startMixer() { if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) { const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); stream.getTracks().forEach((track) => track.stop()); } active = true; startedAt = Date.now(); pausedAt = 0; }
+export async function stopMixer() { active = false; pausedAt = 0; return null; } export async function pauseMixer() { if (active && !pausedAt) pausedAt = Date.now(); } export async function resumeMixer() { if (active && pausedAt) { startedAt += Date.now() - pausedAt; pausedAt = 0; } }
+export function applyMixerState(next: Partial<MixerState>) { state = { ...state, ...next, channelVolumes: next.channelVolumes ?? state.channelVolumes, channelMutes: next.channelMutes ?? state.channelMutes, channelSolos: next.channelSolos ?? state.channelSolos, channelPans: next.channelPans ?? state.channelPans }; return clone(state); }
+export function getMixerLatency() { return 0; }
