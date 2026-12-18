@@ -14,7 +14,7 @@ export default function RootLayout() {
   useEffect(() => {
     void SplashScreen.hideAsync();
     if (process.env.EXPO_OS === 'web' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+      void navigator.serviceWorker.register(new URL('./sw.js', window.location.href), { scope: new URL('./', window.location.href).pathname }).catch(() => undefined);
     }
   }, []);
 
@@ -30,8 +30,8 @@ export default function RootLayout() {
               <meta name="mobile-web-app-capable" content="yes" />
               <meta name="apple-mobile-web-app-capable" content="yes" />
               <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-              <link rel="manifest" href="/manifest.json" />
-              <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+              <link rel="manifest" href="./manifest.json" />
+              <link rel="apple-touch-icon" href="./icons/icon-192.png" />
             </Head>
             <StatusBar style="auto" />
             <Stack screenOptions={{ headerShown: false }}>
