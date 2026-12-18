@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 import { audioMix, exportWithCover } from 'rns-audiomix';
 
 export type RemixExportOptions = {
@@ -15,7 +16,7 @@ export async function exportRemix(options: RemixExportOptions, onProgress?: (val
   const leftGain = Math.max(0.05, Math.cos(options.crossfader * Math.PI * 0.5));
   const rightGain = Math.max(0.05, Math.sin(options.crossfader * Math.PI * 0.5));
   const mixedPath = `${directory}remix-mix-${stamp}.wav`;
-  const outputPath = `${directory}nour-remix-${stamp}.mp3`;
+  const outputPath = `${directory}nour-remix-${stamp}.${Platform.OS === 'android' ? 'wav' : 'mp3'}`;
   const mixedUri = await audioMix({
     inputUris: [options.deckAUri, options.deckBUri],
     outputPath: mixedPath,
