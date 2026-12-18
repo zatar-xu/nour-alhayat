@@ -43,7 +43,23 @@ jobs:
             ${{ runner.os }}-gradle-
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npx expo prebuild --platform android --no-install --non-interactive
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleRelease --no-daemon --console=plain --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      - name: Build release APK with Maven retry
+        run: |
+          chmod +x android/gradlew
+          set +e
+          for attempt in 1 2 3; do
+            echo "Gradle attempt ${attempt}/3"
+            (cd android && ./gradlew assembleRelease --no-daemon --console=plain --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g)
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle failed with status $status; waiting before retry"
+              sleep $((attempt * 30))
+            fi
+          done
+          exit $status
       - uses: actions/upload-artifact@v4
         with:
           name: nour-alhayat-release-apk
