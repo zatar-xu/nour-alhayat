@@ -8,6 +8,7 @@ export function FontProvider({ children }: { children: React.ReactNode }) {
   const [loaded, error] = useFonts(Fonts);
 
   if (error) console.warn('Font load error', error);
+  if (error) return <>{children}</>;
   if (!loaded) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.background }}>

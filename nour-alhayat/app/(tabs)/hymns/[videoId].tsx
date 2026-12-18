@@ -62,9 +62,9 @@ export default function HymnPlayer() {
     const start = async () => {
       TrackPlayer.setupPlayer({});
       if (cancelled) return;
-      await TrackPlayer.setMediaItem({ id: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
-      await TrackPlayer.setPlaybackSpeed(rate);
-      if (!cancelled) { if (paused) await TrackPlayer.pause(); else await TrackPlayer.play(); }
+      TrackPlayer.setMediaItem({ mediaId: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
+      TrackPlayer.setPlaybackSpeed(rate);
+      if (!cancelled) { if (paused) TrackPlayer.pause(); else TrackPlayer.play(); }
     };
     void start().catch(() => { if (!cancelled) setStreamError('تعذر تهيئة مشغل الصوت'); });
     const timer = setInterval(() => {
@@ -91,7 +91,7 @@ export default function HymnPlayer() {
         setNavigationItems(navigation?.items ?? []);
         const nextItem = navigation?.items?.find((item) => item.videoId !== videoId);
         if (nextItem) {
-          void getHymnStreamUrl(nextItem.videoId).then((url) => TrackPlayer.preload({ id: nextItem.videoId, url, title: nextItem.title, artist: 'MyBible' })).catch(() => undefined);
+          void getHymnStreamUrl(nextItem.videoId).then((url) => TrackPlayer.preload({ mediaId: nextItem.videoId, url, title: nextItem.title, artist: 'MyBible' })).catch(() => undefined);
         }
       }
       const [hasVideoFile, hasAudioFile, savedPosition, savedVisualMode] = await Promise.all([isHymnDownloaded(videoId, 'video'), isHymnDownloaded(videoId, 'audio'), AsyncStorage.getItem(`${POSITION_PREFIX}${videoId}`), AsyncStorage.getItem(`${VISUAL_MODE_PREFIX}${videoId}`)]);
@@ -234,7 +234,7 @@ export default function HymnPlayer() {
     const previousIndex = index - 1 < 0 ? (repeat === 'all' ? items.length - 1 : 0) : index - 1;
     navigateTo(items[previousIndex]);
   };
-  const cycleRepeat = () => setRepeat((value) => { const next = value === 'off' ? 'all' : value === 'all' ? 'one' : 'off'; TrackPlayer.setRepeatMode(next === 'one' ? RepeatMode.Track : RepeatMode.Off); return next; });
+  const cycleRepeat = () => setRepeat((value) => { const next = value === 'off' ? 'all' : value === 'all' ? 'one' : 'off'; TrackPlayer.setRepeatMode(next === 'one' ? RepeatMode.One : next === 'all' ? RepeatMode.All : RepeatMode.Off); return next; });
 
   const handleDownload = async () => {
     if (!videoId || downloaded || downloading) return;

@@ -3,17 +3,12 @@ import { Head } from 'expo-router/head';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { FontProvider } from '@/providers/FontProvider';
-import { Platform } from 'react-native';
-
-if (Platform.OS !== 'web') void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   useEffect(() => {
-    if (Platform.OS !== 'web') void SplashScreen.hideAsync();
     if (process.env.EXPO_OS === 'web' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.register(new URL('./sw.js', window.location.href), { scope: new URL('./', window.location.href).pathname }).catch(() => undefined);
     }

@@ -23,7 +23,7 @@ export function AudioPlayerBar({ source, title, subtitle, onClose, onEnded, onNe
     if (!source) return;
     sourceRef.current = source;
     ensurePlayer();
-    TrackPlayer.setMediaItem({ id: source, url: source, title, artist: subtitle ?? 'نور الحياة' });
+    TrackPlayer.setMediaItem({ mediaId: source, url: source, title, artist: subtitle ?? 'نور الحياة' });
     TrackPlayer.play();
     const timer = setInterval(() => { setPlaying(TrackPlayer.isPlaying()); setProgress(TrackPlayer.getProgress()); }, 250);
     const ended = TrackPlayer.addEventListener(Event.PlaybackStateChanged, (state: any) => {
@@ -38,7 +38,7 @@ export function AudioPlayerBar({ source, title, subtitle, onClose, onEnded, onNe
   const seekFromPress = (locationX: number) => { if (trackWidth > 0 && progress.duration > 0) TrackPlayer.seekTo(Math.max(0, Math.min(progress.duration, (locationX / trackWidth) * progress.duration))); };
   const handleTrackLayout = (event: LayoutChangeEvent) => setTrackWidth(event.nativeEvent.layout.width);
   const close = () => { TrackPlayer.pause(); TrackPlayer.clear(); onClose(); };
-  const toggleRepeat = () => { const next = !repeat; setRepeat(next); TrackPlayer.setRepeatMode(next ? RepeatMode.Track : RepeatMode.Off); };
+  const toggleRepeat = () => { const next = !repeat; setRepeat(next); TrackPlayer.setRepeatMode(next ? RepeatMode.One : RepeatMode.Off); };
 
   return <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: theme.colors.surfaceElevated, borderTopLeftRadius: theme.radius.xl, borderTopRightRadius: theme.radius.xl, padding: theme.spacing.lg, ...theme.shadows.strong }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.spacing.md }}><View style={{ flex: 1 }}><AppText variant="body" style={{ fontFamily: 'Cairo-SemiBold' }}>{title}</AppText>{subtitle && <AppText variant="caption" color="secondary">{subtitle}</AppText>}</View><IconButton name="close" accessibilityLabel="إغلاق مشغل الصوت" onPress={close} /></View>
