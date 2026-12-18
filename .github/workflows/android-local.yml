@@ -1,4 +1,4 @@
-name: Android APK (GitHub Runner)
+name: Android APK Release (GitHub Runner)
 
 on:
   workflow_dispatch:
@@ -33,12 +33,20 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: nour-alhayat/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('nour-alhayat/android/gradle/wrapper/gradle-wrapper.properties', 'nour-alhayat/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npx expo prebuild --platform android --no-install --non-interactive
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon --console=plain --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
+      - run: chmod +x android/gradlew && cd android && ./gradlew assembleRelease --no-daemon --console=plain --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g
       - uses: actions/upload-artifact@v4
         with:
           name: nour-alhayat-release-apk
-          path: nour-alhayat/android/app/build/outputs/apk/debug/*.apk
+          path: nour-alhayat/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
