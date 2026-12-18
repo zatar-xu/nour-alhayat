@@ -6,6 +6,9 @@ module.exports = function withAudioEffectsAndroid(config) {
     const kotlin = properties.find((item) => item.type === 'property' && item.key === 'android.kotlinVersion');
     if (kotlin) kotlin.value = '2.4.20';
     else properties.push({ type: 'property', key: 'android.kotlinVersion', value: '2.4.20' });
+    const minify = properties.find((item) => item.type === 'property' && item.key === 'android.enableMinifyInReleaseBuilds');
+    if (minify) minify.value = 'false';
+    else properties.push({ type: 'property', key: 'android.enableMinifyInReleaseBuilds', value: 'false' });
     return project;
   });
   return withProjectBuildGradle(config, (project) => {
