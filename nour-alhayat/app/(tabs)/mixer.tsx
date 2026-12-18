@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import TrackPlayer, { RepeatMode } from '@rntp/player';
@@ -8,6 +9,8 @@ import { useTheme } from '@/providers/ThemeProvider';
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const VOLUME_KEY = '@nour/music-mixer-volume';
+const SPEED_KEY = '@nour/music-mixer-speed';
 
 type SliderProps = { value: number; onChange: (value: number) => void; width?: number };
 function Slider({ value, onChange, width = 220 }: SliderProps) {
@@ -25,6 +28,7 @@ function ActionButton({ icon, label, onPress, active = false }: { icon: keyof ty
 
 export default function MixerScreen() {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
   const [volume, setVolume] = useState(0.85);
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
@@ -32,9 +36,16 @@ export default function MixerScreen() {
   const [progress, setProgress] = useState({ position: 0, duration: 0 });
   const [trackTitle, setTrackTitle] = useState('لا توجد ترنيمة مشغلة');
   const [cached, setCached] = useState(false);
+  const compact = width < 520;
 
   useEffect(() => {
     try { TrackPlayer.setupPlayer({}); } catch { /* setup is idempotent in native builds */ }
+    void Promise.all([AsyncStorage.getItem(VOLUME_KEY), AsyncStorage.getItem(SPEED_KEY)]).then(([savedVolume, savedSpeed]) => {
+      const nextVolume = savedVolume ? clamp(Number(savedVolume)) : 0.85;
+      const nextSpeed = savedSpeed ? Math.max(0.5, Math.min(2, Number(savedSpeed))) : 1;
+      if (Number.isFinite(nextVolume)) { setVolume(nextVolume); try { TrackPlayer.setVolume(nextVolume); } catch {} }
+      if (Number.isFinite(nextSpeed)) { setSpeed(nextSpeed); try { TrackPlayer.setPlaybackSpeed(nextSpeed); } catch {} }
+    });
     const timer = setInterval(() => {
       try {
         setPlaying(TrackPlayer.isPlaying());
@@ -47,21 +58,21 @@ export default function MixerScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  const updateVolume = (value: number) => { const next = clamp(value); setVolume(next); try { TrackPlayer.setVolume(next); } catch { /* no active player */ } };
-  const updateSpeed = (value: number) => { const next = 0.5 + value * 1.5; setSpeed(next); try { TrackPlayer.setPlaybackSpeed(next); } catch { /* no active player */ } };
+  const updateVolume = (value: number) => { const next = clamp(value); setVolume(next); void AsyncStorage.setItem(VOLUME_KEY, String(next)); try { TrackPlayer.setVolume(next); } catch { /* no active player */ } };
+  const updateSpeed = (value: number) => { const next = 0.5 + value * 1.5; setSpeed(next); void AsyncStorage.setItem(SPEED_KEY, String(next)); try { TrackPlayer.setPlaybackSpeed(next); } catch { /* no active player */ } };
   const togglePlay = () => { try { if (playing) TrackPlayer.pause(); else TrackPlayer.play(); setPlaying(!playing); } catch { /* no active player */ } };
   const seek = (seconds: number) => { try { TrackPlayer.seekBy(seconds); } catch { /* no active player */ } };
   const toggleRepeat = () => { const next = !repeat; setRepeat(next); try { TrackPlayer.setRepeatMode(next ? RepeatMode.One : RepeatMode.Off); } catch { /* no active player */ } };
-  const preset = (nextVolume: number, nextSpeed: number) => { updateVolume(nextVolume); setSpeed(nextSpeed); try { TrackPlayer.setPlaybackSpeed(nextSpeed); } catch { /* no active player */ } };
+  const preset = (nextVolume: number, nextSpeed: number) => { updateVolume(nextVolume); setSpeed(nextSpeed); void AsyncStorage.setItem(SPEED_KEY, String(nextSpeed)); try { TrackPlayer.setPlaybackSpeed(nextSpeed); } catch { /* no active player */ } };
 
-  const channel = (label: string, value: number, color: string, onChange: (value: number) => void, suffix: string) => <View key={label} style={{ width: 132, padding: 12, borderRadius: 18, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: color, alignItems: 'center' }}><View style={{ height: 8, width: 8, borderRadius: 4, backgroundColor: color, marginBottom: 8 }} /><AppText variant="caption" style={{ fontFamily: 'Cairo-SemiBold' }}>{label}</AppText><View style={{ height: 80, width: 8, marginVertical: 12, borderRadius: 4, backgroundColor: theme.colors.surfaceElevated, justifyContent: 'flex-end' }}><View style={{ height: `${value * 100}%`, width: 8, borderRadius: 4, backgroundColor: color }} /></View><AppText variant="caption" color="secondary">{suffix}</AppText><Pressable accessibilityRole="adjustable" onPress={(event) => onChange(clamp(1 - event.nativeEvent.locationY / 80))} style={{ position: 'absolute', top: 54, height: 80, width: 60 }} /></View>;
+  const channel = (label: string, value: number, color: string, onChange: (value: number) => void, suffix: string) => <View key={label} style={{ width: compact ? 112 : 132, padding: 12, borderRadius: 18, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: color, alignItems: 'center' }}><View style={{ height: 8, width: 8, borderRadius: 4, backgroundColor: color, marginBottom: 8 }} /><AppText variant="caption" style={{ fontFamily: 'Cairo-SemiBold' }}>{label}</AppText><View style={{ height: 80, width: 8, marginVertical: 12, borderRadius: 4, backgroundColor: theme.colors.surfaceElevated, justifyContent: 'flex-end' }}><View style={{ height: `${value * 100}%`, width: 8, borderRadius: 4, backgroundColor: color }} /></View><AppText variant="caption" color="secondary">{suffix}</AppText><Pressable accessibilityRole="adjustable" onPress={(event) => onChange(clamp(1 - event.nativeEvent.locationY / 80))} style={{ position: 'absolute', top: 54, height: 80, width: 60 }} /></View>;
 
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
     <View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' }}><View><AppText variant="display">MUSIC MIXER</AppText><AppText variant="caption" color="secondary">PLAYBACK CONSOLE • MASTER • MONITOR</AppText></View><View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="musical-notes" size={25} color="#FFF" /></View></View>
     <View style={{ marginTop: 16, padding: 16, borderRadius: 20, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.primary }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><View style={{ flex: 1, alignItems: 'flex-end' }}><AppText variant="body" style={{ fontFamily: 'Cairo-SemiBold' }}>{trackTitle}</AppText><AppText variant="caption" color="secondary">{cached ? 'محفوظ أوفلاين' : 'بث مباشر / جاري التخزين'} • {formatTime(progress.position)} / {formatTime(progress.duration)}</AppText></View><Ionicons name={cached ? 'cloud-done' : 'radio'} size={24} color={cached ? '#36C275' : theme.colors.primary} /></View><View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, marginTop: 16 }}><AppText variant="caption">MASTER</AppText><Slider value={volume} onChange={updateVolume} width={210} /><AppText variant="caption" color="tertiary">{Math.round(volume * 100)}%</AppText></View></View>
-    <AppText variant="title" style={{ marginTop: 22, marginBottom: 10 }}>قنوات التحكم</AppText><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row-reverse', gap: 10 }}>{channel('MASTER', volume, '#FF6B5E', updateVolume, `${Math.round(volume * 100)}%`)}{channel('SPEED', (speed - 0.5) / 1.5, '#57B9E8', updateSpeed, `${speed.toFixed(2)}x`)}{channel('MONITOR', playing ? 1 : 0, '#6FD08C', () => togglePlay(), playing ? 'PLAY' : 'PAUSE')}</ScrollView>
+    <View style={{ marginTop: 22, marginBottom: 10, flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="title">قنوات التحكم</AppText><AppText variant="caption" color="tertiary">{compact ? 'MOBILE DESK' : 'TABLET DESK'}</AppText></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row-reverse', gap: 10 }}>{channel('MASTER', volume, '#FF6B5E', updateVolume, `${Math.round(volume * 100)}%`)}{channel('SPEED', (speed - 0.5) / 1.5, '#57B9E8', updateSpeed, `${speed.toFixed(2)}x`)}{channel('MONITOR', playing ? 1 : 0, '#6FD08C', () => togglePlay(), playing ? 'PLAY' : 'PAUSE')}</ScrollView>
     <View style={{ marginTop: 22, padding: 14, borderRadius: 18, backgroundColor: theme.colors.surface }}><AppText variant="caption" color="secondary">سرعة التشغيل الفعلية</AppText><View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12, marginTop: 10 }}><Slider value={(speed - 0.5) / 1.5} onChange={updateSpeed} width={250} /><AppText variant="body">{speed.toFixed(2)}x</AppText></View></View>
-    <AppText variant="title" style={{ marginTop: 22, marginBottom: 10 }}>وحدة النقل</AppText><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-around', backgroundColor: theme.colors.surface, borderRadius: 18, padding: 12 }}><ActionButton icon="play-skip-back" label="السابق" onPress={() => { try { TrackPlayer.skipToPrevious(); } catch {} }} /><ActionButton icon="play-back" label="−10 ث" onPress={() => seek(-10)} /><ActionButton icon={playing ? 'pause' : 'play'} label={playing ? 'إيقاف' : 'تشغيل'} onPress={togglePlay} active={playing} /><ActionButton icon="play-forward" label="+10 ث" onPress={() => seek(10)} /><ActionButton icon="play-skip-forward" label="التالي" onPress={() => { try { TrackPlayer.skipToNext(); } catch {} }} /><ActionButton icon="repeat" label="تكرار" onPress={toggleRepeat} active={repeat} /></View>
+    <View style={{ marginTop: 22, marginBottom: 10, flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="title">وحدة النقل</AppText><AppText variant="caption" color="tertiary">TRANSPORT / CUE</AppText></View><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-around', backgroundColor: theme.colors.surface, borderRadius: 18, padding: 12 }}><ActionButton icon="play-skip-back" label="السابق" onPress={() => { try { TrackPlayer.skipToPrevious(); } catch {} }} /><ActionButton icon="play-back" label="−10 ث" onPress={() => seek(-10)} /><ActionButton icon={playing ? 'pause' : 'play'} label={playing ? 'إيقاف' : 'تشغيل'} onPress={togglePlay} active={playing} /><ActionButton icon="play-forward" label="+10 ث" onPress={() => seek(10)} /><ActionButton icon="play-skip-forward" label="التالي" onPress={() => { try { TrackPlayer.skipToNext(); } catch {} }} /><ActionButton icon="repeat" label="تكرار" onPress={toggleRepeat} active={repeat} /></View>
     <AppText variant="title" style={{ marginTop: 22, marginBottom: 10 }}>Presets</AppText><View style={{ flexDirection: 'row-reverse', gap: 8 }}>{[['ترنيم', 0.9, 1], ['هادئ', 0.65, 0.75], ['محايد', 0.85, 1]].map(([label, nextVolume, nextSpeed]) => <Pressable key={String(label)} onPress={() => preset(nextVolume as number, nextSpeed as number)} style={{ flex: 1, padding: 14, borderRadius: 14, backgroundColor: theme.colors.surface, alignItems: 'center' }}><AppText variant="caption">{label}</AppText><AppText variant="caption" color="tertiary">{nextSpeed}x • {Math.round((nextVolume as number) * 100)}%</AppText></Pressable>)}</View>
     <AppText variant="caption" color="tertiary" style={{ marginTop: 18, textAlign: 'center' }}>هذه وحدة تحكم حقيقية لمسار الترنيمة عبر @rntp/player: الصوت، السرعة، التشغيل، التقديم، السابق/التالي، التكرار، وحالة الكاش. لا تطلب صلاحية ميكروفون ولا تعرض مؤثرات وهمية غير مدعومة من مسار التشغيل.</AppText>
   </ScrollView></SafeAreaView>;
