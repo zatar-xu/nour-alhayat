@@ -9,6 +9,12 @@ const STREAM_CACHE_TTL_MS = 4 * 60 * 1000;
 const streamMemoryCache = new Map<string, { url: string; expiresAt: number }>();
 const streamRequests = new Map<string, Promise<string>>();
 const streamCacheKey = (videoId: string) => `@nour/hymns/stream-url/${videoId}`;
+const downloadRequests = new Map<string, Promise<string>>();
+
+export function getHymnProxyStreamUrl(videoId: string, type: 'audio' | 'video' = 'audio'): string {
+  const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  return `${BACKEND}/api/${type === 'audio' ? 'stream' : 'video-stream'}?url=${encodeURIComponent(sourceUrl)}&type=${type}`;
+}
 
 async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
@@ -60,15 +66,23 @@ async function ensureDirectory(directory: string): Promise<void> {
 }
 
 async function downloadRemote(remoteUrl: string, localUri: string, onProgress?: (progress: number) => void): Promise<string> {
-  const download = FileSystem.createDownloadResumable(remoteUrl, localUri, {}, (progress) => {
+  const partialUri = `${localUri}.part`;
+  await FileSystem.deleteAsync(partialUri, { idempotent: true });
+  const download = FileSystem.createDownloadResumable(remoteUrl, partialUri, {}, (progress) => {
     if (progress.totalBytesExpectedToWrite > 0) onProgress?.(progress.totalBytesWritten / progress.totalBytesExpectedToWrite);
   });
-  const result = await download.downloadAsync();
-  if (!result || result.status !== 200) {
+  try {
+    const result = await download.downloadAsync();
+    if (!result || result.status !== 200) throw new Error('فشل التنزيل من الخادم');
+    const info = await FileSystem.getInfoAsync(partialUri);
+    if (!info.exists || (info.size ?? 0) < 1024) throw new Error('ملف الوسائط غير مكتمل');
     await FileSystem.deleteAsync(localUri, { idempotent: true });
-    throw new Error('فشل التنزيل من الخادم');
+    await FileSystem.moveAsync({ from: partialUri, to: localUri });
+    return localUri;
+  } catch (error) {
+    await FileSystem.deleteAsync(partialUri, { idempotent: true });
+    throw error;
   }
-  return localUri;
 }
 
 export async function downloadHymnMedia(video: HymnVideo, onProgress?: (progress: number) => void): Promise<{ audioUri: string; videoUri: string }> {
@@ -91,14 +105,21 @@ export async function downloadHymn(video: HymnVideo, type: 'video' | 'audio', on
   const extension = type === 'video' ? 'mp4' : 'mp3';
   await ensureDirectory(directory);
   const localUri = `${directory}${video.videoId}.${extension}`;
+  const existing = await FileSystem.getInfoAsync(localUri);
+  if (existing.exists && (existing.size ?? 0) > 1024) { onProgress?.(1); return localUri; }
+  const key = `${type}:${video.videoId}`;
+  const running = downloadRequests.get(key);
+  if (running) return running;
   const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
   const remoteUrl = `${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=${type}`;
-  return downloadRemote(remoteUrl, localUri, onProgress);
+  const request = downloadRemote(remoteUrl, localUri, onProgress);
+  downloadRequests.set(key, request);
+  try { return await request; } finally { downloadRequests.delete(key); }
 }
 
 export async function isHymnDownloaded(videoId: string, type: 'video' | 'audio'): Promise<boolean> {
   const directory = type === 'video' ? VIDEO_DIR : AUDIO_DIR;
   const extension = type === 'video' ? 'mp4' : 'mp3';
   const info = await FileSystem.getInfoAsync(`${directory}${videoId}.${extension}`);
-  return info.exists;
+  return info.exists && (info.size ?? 0) > 1024;
 }

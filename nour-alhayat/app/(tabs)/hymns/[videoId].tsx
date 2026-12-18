@@ -9,7 +9,7 @@ import Video, { VideoRef } from 'react-native-video';
 import { AppText } from '@/components/ui/AppText';
 import { IconButton } from '@/components/ui/IconButton';
 import { useTheme } from '@/providers/ThemeProvider';
-import { downloadHymn, downloadHymnMedia, getHymnStreamUrl, getHymnVideoStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
+import { downloadHymn, downloadHymnMedia, getHymnProxyStreamUrl, getHymnStreamUrl, getHymnVideoStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
 import { addToLibrary } from '@/services/storage/hymnsLibrary';
 import { addHymnToQueue, getHymnQueue, isHymnLiked, toggleHymnLiked } from '@/services/storage/hymnPreferences';
 import { addHymnToPlaylist, getHymnPlaylists } from '@/services/storage/hymnPlaylists';
@@ -115,12 +115,9 @@ export default function HymnPlayer() {
         }, 1500);
       }
       if (!hasAudioFile) {
-        try {
-          setStreamError(null);
-          setSourceUri(await getHymnStreamUrl(videoId));
-        } catch (cause) {
-          setStreamError(cause instanceof Error ? cause.message : 'تعذر تشغيل الترنيمة');
-        }
+        setStreamError(null);
+        setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
+        void getHymnStreamUrl(videoId).catch(() => undefined);
       }
     })();
     return () => { active = false; };
