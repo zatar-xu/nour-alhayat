@@ -1,86 +1,22 @@
-import { AudioContext, AudioManager, AudioRecorder } from 'react-native-audio-api';
+import { AudioContext, AudioManager, AudioRecorder, FileDirectory, FileFormat } from 'react-native-audio-api';
 
 export type MixerState = {
-  channelVolumes: number[];
-  channelMutes: boolean[];
-  master: number;
-  echo: number;
-  delay: number;
-  bass: number;
-  mid: number;
-  treble: number;
-  zone1: number;
-  zone2: number;
-  micPriority: boolean;
+  channelVolumes: number[]; channelMutes: boolean[]; channelSolos: boolean[]; channelPans: number[];
+  master: number; echo: number; delay: number; bass: number; mid: number; treble: number; zone1: number; zone2: number; micPriority: boolean;
 };
-
-const DEFAULT_STATE: MixerState = {
-  channelVolumes: [0.8, 0.8, 0.8, 0.8, 0.8, 0.8],
-  channelMutes: [false, false, false, false, false, false],
-  master: 0.8, echo: 0.15, delay: 0.2, bass: 0, mid: 0, treble: 0,
-  zone1: 0.8, zone2: 0.8, micPriority: true,
-};
-
-let context: AudioContext | null = null;
-let recorder: AudioRecorder | null = null;
-let inputGain: any = null;
-let masterGain: any = null;
-let echoGain: any = null;
-let delayNode: any = null;
-let bassFilter: any = null;
-let midFilter: any = null;
-let trebleFilter: any = null;
-let state: MixerState = { ...DEFAULT_STATE, channelVolumes: [...DEFAULT_STATE.channelVolumes], channelMutes: [...DEFAULT_STATE.channelMutes] };
-
-export function getMixerState(): MixerState { return { ...state, channelVolumes: [...state.channelVolumes], channelMutes: [...state.channelMutes] }; }
-
-export async function startMixer(): Promise<void> {
-  if (context && recorder?.isRecording()) return;
-  const permission = await AudioManager.requestRecordingPermissions();
-  if (permission !== 'Granted') throw new Error('يجب السماح باستخدام الميكروفون');
-  await AudioManager.setAudioSessionActivity(true);
-  context ??= new AudioContext({ latencyHint: 'interactive', androidOutputProfile: 'voiceCommunication' });
-  recorder ??= new AudioRecorder({ androidInputPreset: 'voiceCommunication', iosVoiceProcessing: true });
-  inputGain ??= context.createGain();
-  masterGain ??= context.createGain();
-  echoGain ??= context.createGain();
-  delayNode ??= context.createDelay(2);
-  bassFilter ??= context.createBiquadFilter();
-  midFilter ??= context.createBiquadFilter();
-  trebleFilter ??= context.createBiquadFilter();
-  bassFilter.type = 'lowshelf'; bassFilter.frequency.value = 120;
-  midFilter.type = 'peaking'; midFilter.frequency.value = 1000; midFilter.Q.value = 0.8;
-  trebleFilter.type = 'highshelf'; trebleFilter.frequency.value = 6000;
-  recorder.connect(context, inputGain);
-  inputGain.connect(bassFilter);
-  bassFilter.connect(midFilter);
-  midFilter.connect(trebleFilter);
-  trebleFilter.connect(masterGain);
-  trebleFilter.connect(delayNode);
-  delayNode.connect(echoGain);
-  echoGain.connect(masterGain);
-  masterGain.connect(context.destination);
-  applyMixerState(state);
-  const result = await recorder.start();
-  if (result.status === 'error') throw new Error(result.message);
-}
-
-export async function stopMixer(): Promise<void> {
-  if (recorder?.isRecording()) await recorder.stop();
-  if (context) await AudioManager.setAudioSessionActivity(false);
-}
-
-export function applyMixerState(next: Partial<MixerState>): MixerState {
-  state = { ...state, ...next, channelVolumes: next.channelVolumes ?? state.channelVolumes, channelMutes: next.channelMutes ?? state.channelMutes };
-  if (inputGain) inputGain.gain.value = state.channelMutes[0] ? 0 : state.channelVolumes[0];
-  if (masterGain) masterGain.gain.value = state.master;
-  if (echoGain) echoGain.gain.value = state.echo;
-  if (delayNode) delayNode.delayTime.value = Math.max(0.01, state.delay);
-  if (bassFilter) bassFilter.gain.value = state.bass;
-  if (midFilter) midFilter.gain.value = state.mid;
-  if (trebleFilter) trebleFilter.gain.value = state.treble;
-  return getMixerState();
-}
-
-export function getMixerLatency(): number { return recorder?.inputLatency ?? context?.outputLatency ?? 0; }
-export function getDefaultMixerState(): MixerState { return getMixerState(); }
+export type MixerMeter = { level: number; peak: number; input: number; recording: boolean; duration: number };
+const CHANNELS = 6;
+const DEFAULT_STATE: MixerState = { channelVolumes: Array(CHANNELS).fill(0.8), channelMutes: Array(CHANNELS).fill(false), channelSolos: Array(CHANNELS).fill(false), channelPans: Array(CHANNELS).fill(0), master: 0.8, echo: 0.15, delay: 0.2, bass: 0, mid: 0, treble: 0, zone1: 0.8, zone2: 0.8, micPriority: true };
+let context: AudioContext | null = null; let recorder: AudioRecorder | null = null;
+let masterGain: any = null; let echoGain: any = null; let delayNode: any = null; let bassFilter: any = null; let midFilter: any = null; let trebleFilter: any = null; let analyser: any = null;
+const channelGains: any[] = []; const channelPanners: any[] = [];
+let meter: MixerMeter = { level: 0, peak: 0, input: 0, recording: false, duration: 0 }; let state: MixerState = cloneState(DEFAULT_STATE);
+function cloneState(value: MixerState): MixerState { return { ...value, channelVolumes: [...value.channelVolumes], channelMutes: [...value.channelMutes], channelSolos: [...value.channelSolos], channelPans: [...value.channelPans] }; }
+function activeChannel(index: number): boolean { const solo = state.channelSolos.some(Boolean); return !state.channelMutes[index] && (!solo || state.channelSolos[index]); }
+export function getMixerState(): MixerState { return cloneState(state); }
+export function getMixerMeter(): MixerMeter { if (analyser) { const values = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(values); let sum = 0; for (const value of values) { const sample = (value - 128) / 128; sum += sample * sample; } meter.level = Math.min(1, Math.sqrt(sum / values.length) * 2.4); meter.peak = Math.max(meter.level, meter.peak * 0.94); } meter.recording = Boolean(recorder?.isRecording()); meter.duration = recorder?.getCurrentDuration() ?? 0; return { ...meter }; }
+export async function startMixer(): Promise<void> { if (context && recorder?.isRecording()) return; const permission = await AudioManager.requestRecordingPermissions(); if (permission !== 'Granted') throw new Error('يجب السماح باستخدام الميكروفون'); await AudioManager.setAudioSessionActivity(true); context ??= new AudioContext({ latencyHint: 'interactive', androidOutputProfile: 'voiceCommunication' }); recorder ??= new AudioRecorder({ androidInputPreset: 'voiceCommunication', iosVoiceProcessing: true }); if (!masterGain) { masterGain = context.createGain(); echoGain = context.createGain(); delayNode = context.createDelay(2); bassFilter = context.createBiquadFilter(); midFilter = context.createBiquadFilter(); trebleFilter = context.createBiquadFilter(); analyser = context.createAnalyser(); bassFilter.type = 'lowshelf'; bassFilter.frequency.value = 120; midFilter.type = 'peaking'; midFilter.frequency.value = 1000; midFilter.Q.value = 0.8; trebleFilter.type = 'highshelf'; trebleFilter.frequency.value = 6000; analyser.fftSize = 256; const source = recorder.connect(context, masterGain); source.disconnect(masterGain); for (let index = 0; index < CHANNELS; index += 1) { const gain = context.createGain(); const panner = context.createStereoPanner(); source.connect(gain); gain.connect(panner); panner.connect(bassFilter); channelGains[index] = gain; channelPanners[index] = panner; } bassFilter.connect(midFilter); midFilter.connect(trebleFilter); trebleFilter.connect(masterGain); trebleFilter.connect(delayNode); delayNode.connect(echoGain); echoGain.connect(masterGain); masterGain.connect(analyser); analyser.connect(context.destination); } applyMixerState(state); recorder.enableFileOutput({ directory: FileDirectory.Document, format: FileFormat.M4A, fileName: `nour-mixer-${Date.now()}` }); const result = await recorder.start(); if (result.status === 'error') throw new Error(result.message); meter = { level: 0, peak: 0, input: 0, recording: true, duration: 0 }; }
+export async function stopMixer(): Promise<string | null> { if (!recorder?.isRecording()) return null; const result = await recorder.stop(); await AudioManager.setAudioSessionActivity(false); meter.recording = false; if (result.status === 'error') throw new Error(result.message); return result.paths[0] ?? null; }
+export async function pauseMixer(): Promise<void> { await recorder?.pause(); } export async function resumeMixer(): Promise<void> { await recorder?.resume(); }
+export function applyMixerState(next: Partial<MixerState>): MixerState { state = { ...state, ...next, channelVolumes: next.channelVolumes ?? state.channelVolumes, channelMutes: next.channelMutes ?? state.channelMutes, channelSolos: next.channelSolos ?? state.channelSolos, channelPans: next.channelPans ?? state.channelPans }; const solo = state.channelSolos.some(Boolean); channelGains.forEach((gain, index) => { if (gain) gain.gain.value = activeChannel(index) ? state.channelVolumes[index] / (solo ? 1 : CHANNELS ** 0.5) : 0; }); channelPanners.forEach((panner, index) => { if (panner) panner.pan.value = state.channelPans[index]; }); if (masterGain) masterGain.gain.value = state.master; if (echoGain) echoGain.gain.value = state.echo; if (delayNode) delayNode.delayTime.value = Math.max(0.01, state.delay); if (bassFilter) bassFilter.gain.value = state.bass; if (midFilter) midFilter.gain.value = state.mid; if (trebleFilter) trebleFilter.gain.value = state.treble; return getMixerState(); }
+export function getMixerLatency(): number { return recorder?.inputLatency ?? context?.outputLatency ?? 0; } export function getDefaultMixerState(): MixerState { return cloneState(DEFAULT_STATE); }
