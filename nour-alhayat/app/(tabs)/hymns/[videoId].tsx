@@ -34,7 +34,8 @@ export default function HymnPlayer() {
   const visualVideoRef = useRef<VideoRef>(null);
   const backgroundCacheRef = useRef<string | null>(null);
   const lastPersistedPositionRef = useRef(0);
-  const [sourceUri, setSourceUri] = useState<string | null>(passedLocalUri ?? null);
+  const resumeAtRef = useRef(0);
+  const [sourceUri, setSourceUri] = useState<string | null>(passedLocalUri ?? (videoId ? getHymnProxyStreamUrl(videoId, 'audio') : null));
   const [paused, setPaused] = useState(false);
   const [rate, setRate] = useState(1);
   const [duration, setDuration] = useState(0);
@@ -64,6 +65,7 @@ export default function HymnPlayer() {
       if (cancelled) return;
       TrackPlayer.setMediaItem({ mediaId: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
       TrackPlayer.setPlaybackSpeed(rate);
+      if (resumeAtRef.current > 0) TrackPlayer.seekTo(resumeAtRef.current);
       if (!cancelled) { if (paused) TrackPlayer.pause(); else TrackPlayer.play(); }
     };
     void start().catch(() => { if (!cancelled) setStreamError('تعذر تهيئة مشغل الصوت'); });
@@ -97,7 +99,7 @@ export default function HymnPlayer() {
       const [hasVideoFile, hasAudioFile, savedPosition, savedVisualMode] = await Promise.all([isHymnDownloaded(videoId, 'video'), isHymnDownloaded(videoId, 'audio'), AsyncStorage.getItem(`${POSITION_PREFIX}${videoId}`), AsyncStorage.getItem(`${VISUAL_MODE_PREFIX}${videoId}`)]);
       if (!active) return;
       setDownloaded(hasVideoFile && hasAudioFile);
-      if (savedPosition) setResumeAt(Number(savedPosition));
+      if (savedPosition) { const position = Number(savedPosition); resumeAtRef.current = Number.isFinite(position) ? position : 0; setResumeAt(resumeAtRef.current); }
       const preferredMode = savedVisualMode === 'image' ? 'image' : 'video';
       setVisualMode(preferredMode);
       if (hasAudioFile) setSourceUri(`${FileSystem.documentDirectory}hymns-audio/${videoId}.mp3`);
