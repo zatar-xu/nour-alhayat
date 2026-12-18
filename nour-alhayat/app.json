@@ -1,21 +1,77 @@
 {
   "expo": {
-    "name": "نور الحياة",
+    "name": "MyBible",
     "slug": "nour-alhayat",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "scheme": "nour",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.personal.nouralhayat" },
-    "android": { "package": "com.personal.nouralhayat" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.personal.nouralhayat"
+    },
+    "android": {
+      "package": "com.personal.nouralhayat",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
+    },
     "plugins": [
       "expo-router",
-      ["expo-audio", { "enableBackgroundPlayback": true }],
-      ["expo-splash-screen", { "backgroundColor": "#0F0E0C", "image": "./assets/splash.png", "resizeMode": "contain" }]
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0F0E0C",
+          "image": "./assets/splash.png",
+          "resizeMode": "contain"
+        }
+      ],
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": true,
+          "iosMicrophonePermission": "يحتاج نور الحياة إلى الميكروفون لتشغيل الميكسر.",
+          "androidPermissions": [
+            "android.permission.RECORD_AUDIO",
+            "android.permission.MODIFY_AUDIO_SETTINGS",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE"
+          ],
+          "androidForegroundService": true,
+          "androidFSTypes": [
+            "microphone"
+          ]
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": true },
+    "experiments": {
+      "typedRoutes": true
+    },
     "icon": "./assets/icon.png",
-    "web": { "favicon": "./assets/favicon.png" }
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/icon.png"
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "4fb18385-1efe-404e-84ea-b934dcf928c0"
+      }
+    },
+    "owner": "tewsttw"
   }
 }

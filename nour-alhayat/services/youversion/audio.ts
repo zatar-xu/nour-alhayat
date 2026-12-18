@@ -49,12 +49,25 @@ async function getAudioBibleId(): Promise<string> {
 }
 
 async function getPlaybackSource(bookId: string, chapter: number): Promise<{ url: string; durationMs: number }> {
+  if (BIBLE_ID === '13') {
+    const pageUrl = `https://www.bible.com/ar/audio-bible/13/${encodeURIComponent(bookId)}.${chapter}.AVD`;
+    const response = await fetch(pageUrl, { headers: { Accept: 'text/html' } });
+    if (!response.ok) throw new Error(`تعذر الوصول إلى صوت فانديك (${response.status})`);
+    const html = await response.text();
+    const match = html.match(/https:\/\/audio-bible-cdn\.youversionapi\.com\/[^"'\\\s]+\.mp3(?:\?[^"'\\\s]+)?/);
+    if (!match) throw new Error('رابط صوت فانديك غير متاح لهذا الإصحاح');
+    return { url: match[0].replace(/\\u0026/g, '&'), durationMs: 0 };
+  }
   const audioBibleId = await getAudioBibleId();
   const response = await fetchJson(`${BASE_URL}/audio-bibles/${encodeURIComponent(audioBibleId)}/books/${encodeURIComponent(bookId)}/chapters/${chapter}`);
   if (!isRecord(response) || !Array.isArray(response.playback_sources)) throw new Error('لا يوجد صوت لهذا الإصحاح');
   const source = response.playback_sources.find((item) => isRecord(item) && item.format === 'mp3');
   if (!isRecord(source) || !asString(source.url)) throw new Error('رابط الصوت غير متاح');
   return { url: asString(source.url) as string, durationMs: asNumber(response.duration_ms) ?? 0 };
+}
+
+export async function getOnlineAudioUrl(bookId: string, chapter: number): Promise<string> {
+  return (await getPlaybackSource(bookId, chapter)).url;
 }
 
 export async function getLocalAudioPath(bookId: string, chapter: number): Promise<string> {

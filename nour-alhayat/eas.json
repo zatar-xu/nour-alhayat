@@ -5,6 +5,9 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "ios-free-test": {
+      "withoutCredentials": true
     }
   }
 }

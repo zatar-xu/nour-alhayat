@@ -17,7 +17,7 @@ export function useBibleChapter(bookId: string, chapter: number) {
       setError(null);
       try {
         const cached = await loadChapter(bookId, chapter);
-        if (cached) {
+        if (cached && cached.versionId === '13') {
           if (!cancelled) {
             setData(cached);
             setFromCache(true);

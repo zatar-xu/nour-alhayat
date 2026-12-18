@@ -1,7 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { AgpeyaHourContent, AgpeyaHourId } from '@/types/agpeya';
 
-const AGPEYA_DIR = `${FileSystem.documentDirectory ?? ''}agpeya/`;
+const AGPEYA_DIR = `${FileSystem.documentDirectory ?? ''}agpeya-ar-v2/`;
 
 async function ensureDir(): Promise<void> {
   if (!FileSystem.documentDirectory) throw new Error('مساحة تخزين التطبيق غير متاحة');
@@ -20,16 +20,30 @@ export async function loadHour(hourId: AgpeyaHourId): Promise<AgpeyaHourContent 
   const info = await FileSystem.getInfoAsync(path);
   if (!info.exists) return null;
   try {
-    return JSON.parse(await FileSystem.readAsStringAsync(path)) as AgpeyaHourContent;
+    const parsed: unknown = JSON.parse(await FileSystem.readAsStringAsync(path));
+    if (!isValidHourContent(parsed, hourId)) {
+      await FileSystem.deleteAsync(path, { idempotent: true });
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
 }
 
+function isValidHourContent(value: unknown, hourId: AgpeyaHourId): value is AgpeyaHourContent {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as { hourId?: unknown; sections?: unknown };
+  if (record.hourId !== hourId || !Array.isArray(record.sections) || record.sections.length === 0) return false;
+  return record.sections.every((section) => {
+    if (!section || typeof section !== 'object') return false;
+    const item = section as { content?: unknown; order?: unknown };
+    return typeof item.content === 'string' && item.content.trim().length > 0 && typeof item.order === 'number';
+  });
+}
+
 export async function isHourCached(hourId: AgpeyaHourId): Promise<boolean> {
-  if (!FileSystem.documentDirectory) return false;
-  const info = await FileSystem.getInfoAsync(`${AGPEYA_DIR}${hourId}.json`);
-  return info.exists;
+  return (await loadHour(hourId)) !== null;
 }
 
 export async function listCachedHours(): Promise<AgpeyaHourId[]> {

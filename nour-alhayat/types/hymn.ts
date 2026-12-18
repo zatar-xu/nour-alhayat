@@ -24,3 +24,12 @@ export type DownloadedHymn = {
   downloadedAt: number;
   sizeBytes?: number;
 };
+
+export type HymnPlaylist = {
+  id: string;
+  name: string;
+  description?: string;
+  items: HymnVideo[];
+  createdAt: number;
+  updatedAt: number;
+};

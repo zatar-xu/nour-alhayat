@@ -1,0 +1,32 @@
+const SHELL_CACHE = 'mybible-shell-v1';
+const RUNTIME_CACHE = 'mybible-runtime-v1';
+const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => ![SHELL_CACHE, RUNTIME_CACHE].includes(key)).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const requestUrl = new URL(event.request.url);
+  const isNavigation = event.request.mode === 'navigate';
+  const isDataRequest = requestUrl.pathname.startsWith('/api/') || requestUrl.hostname.includes('coptic.io') || requestUrl.hostname.includes('ebible.org') || requestUrl.hostname.includes('lrclib.net');
+  if (isNavigation) {
+    event.respondWith(fetch(event.request).catch(() => caches.match('/') .then((response) => response || new Response('MyBible غير متاح حاليًا دون اتصال', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }))));
+    return;
+  }
+  event.respondWith(caches.match(event.request).then((cached) => {
+    if (cached && !isDataRequest) return cached;
+    return fetch(event.request).then((response) => {
+      if (response.ok || response.type === 'opaque') {
+        const copy = response.clone();
+        void caches.open(RUNTIME_CACHE).then((cache) => cache.put(event.request, copy));
+      }
+      return response;
+    }).catch(() => cached || Response.error());
+  }));
+});

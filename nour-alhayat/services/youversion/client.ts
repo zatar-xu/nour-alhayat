@@ -1,8 +1,10 @@
 import { BibleChapter, BibleVerse } from '@/types/bible';
+import { getBookById } from '@/constants/bibleBooks';
 
 const API_KEY = process.env.EXPO_PUBLIC_YOUVERSION_APP_KEY;
 const DEFAULT_BIBLE_ID = process.env.EXPO_PUBLIC_YOUVERSION_BIBLE_ID ?? '13';
 const BASE_URL = 'https://api.youversion.com/v1';
+const VAN_DYCK_BASE_URL = 'https://ebible.org/arb-vd';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -29,6 +31,8 @@ async function fetchWithRetry<T>(url: string, retries = 1): Promise<T> {
 
 function decodeHtml(value: string): string {
   return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, decimal: string) => String.fromCodePoint(Number(decimal)))
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
@@ -38,6 +42,35 @@ function decodeHtml(value: string): string {
     .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function parseVanDyckVerses(content: string): BibleVerse[] {
+  const verses: BibleVerse[] = [];
+  const versePattern = /<span[^>]*class=["'][^"']*\bverse\b[^"']*["'][^>]*id=["']V(\d+)["'][^>]*>[\s\S]*?<\/span>([\s\S]*?)(?=<span[^>]*class=["'][^"']*\bverse\b|<\/div>)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = versePattern.exec(content)) !== null) {
+    const number = Number(match[1]);
+    const text = decodeHtml(match[2]);
+    if (Number.isFinite(number) && text) verses.push({ number, text });
+  }
+  return verses;
+}
+
+async function getVanDyckChapter(bookId: string, chapter: number): Promise<BibleChapter> {
+  const width = bookId === 'PSA' ? 3 : 2;
+  const url = `${VAN_DYCK_BASE_URL}/${encodeURIComponent(bookId)}${String(chapter).padStart(width, '0')}.htm`;
+  const response = await fetch(url, { headers: { Accept: 'text/html' } });
+  if (!response.ok) throw new Error(`فشل تحميل نص فانديك: HTTP ${response.status}`);
+  const verses = parseVanDyckVerses(await response.text());
+  if (verses.length === 0) throw new Error('لم يتم العثور على نص الإصحاح');
+  return {
+    bookId,
+    bookName: getBookById(bookId)?.name ?? bookId,
+    chapter,
+    verses,
+    versionId: '13',
+    fetchedAt: Date.now(),
+  };
 }
 
 function parseVerses(content: string): BibleVerse[] {
@@ -56,8 +89,9 @@ function parseVerses(content: string): BibleVerse[] {
 }
 
 export async function getChapter(bookId: string, chapter: number, versionId = DEFAULT_BIBLE_ID): Promise<BibleChapter> {
-  if (!API_KEY) throw new Error('لم يتم ضبط EXPO_PUBLIC_YOUVERSION_APP_KEY');
   if (!Number.isInteger(chapter) || chapter < 1) throw new Error('رقم الإصحاح غير صالح');
+  if (versionId === '13') return getVanDyckChapter(bookId, chapter);
+  if (!API_KEY) throw new Error('لم يتم ضبط EXPO_PUBLIC_YOUVERSION_APP_KEY');
 
   // Using raw fetch, package unavailable. YouVersion's chapter resource is metadata-only;
   // the passages endpoint supplies the Bible text.

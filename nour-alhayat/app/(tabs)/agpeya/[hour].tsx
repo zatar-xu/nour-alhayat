@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -37,6 +37,7 @@ export default function AgpeyaReadingScreen() {
   const [audioUri, setAudioUri] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const downloadInFlightRef = useRef(false);
 
   useEffect(() => {
     setLastOpenedHour(hourId);
@@ -55,6 +56,8 @@ export default function AgpeyaReadingScreen() {
   };
 
   const startAudioDownload = async () => {
+    if (downloadInFlightRef.current) return;
+    downloadInFlightRef.current = true;
     setDownloading(true);
     setProgress(0);
     try {
@@ -62,11 +65,13 @@ export default function AgpeyaReadingScreen() {
     } catch (cause) {
       Alert.alert('خطأ', cause instanceof Error ? cause.message : 'فشل تحميل الصوت');
     } finally {
+      downloadInFlightRef.current = false;
       setDownloading(false);
     }
   };
 
   const handleListen = async () => {
+    if (downloadInFlightRef.current) return;
     try {
       if (await isAgpeyaAudioCached(hourId)) {
         setAudioUri(await getLocalAgpeyaAudioPath(hourId));

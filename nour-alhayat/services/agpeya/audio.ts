@@ -22,15 +22,32 @@ export async function isAgpeyaAudioCached(hourId: AgpeyaHourId): Promise<boolean
 export async function downloadAgpeyaAudio(hourId: AgpeyaHourId, onProgress?: (progress: number) => void): Promise<string> {
   await ensureDir();
   const localUri = await getLocalAgpeyaAudioPath(hourId);
-  const download = FileSystem.createDownloadResumable(getAgpeyaAudioUrl(hourId), localUri, {}, (progress) => {
-    if (progress.totalBytesExpectedToWrite > 0) onProgress?.(progress.totalBytesWritten / progress.totalBytesExpectedToWrite);
-  });
-  const result = await download.downloadAsync();
-  if (!result || result.status !== 200) {
-    await FileSystem.deleteAsync(localUri, { idempotent: true });
-    throw new Error('فشل تحميل الصوت. تحقق من المصدر أو الاتصال.');
+  const partialUri = `${localUri}.part`;
+  let lastError: unknown = null;
+  await FileSystem.deleteAsync(partialUri, { idempotent: true });
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const download = FileSystem.createDownloadResumable(getAgpeyaAudioUrl(hourId), partialUri, {
+        headers: { Accept: 'audio/mpeg' },
+      }, (progress) => {
+        if (progress.totalBytesExpectedToWrite > 0) onProgress?.(progress.totalBytesWritten / progress.totalBytesExpectedToWrite);
+      });
+      const result = await download.downloadAsync();
+      if (!result || result.status !== 200) throw new Error(`HTTP ${result?.status ?? 'cancelled'}`);
+      const info = await FileSystem.getInfoAsync(partialUri);
+      if (!info.exists || (info.size ?? 0) < 1024) throw new Error('ملف الصوت غير مكتمل');
+      await FileSystem.deleteAsync(localUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: partialUri, to: localUri });
+      onProgress?.(1);
+      return localUri;
+    } catch (cause) {
+      lastError = cause;
+      await FileSystem.deleteAsync(partialUri, { idempotent: true });
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
+    }
   }
-  return localUri;
+  throw new Error(`تعذر تنزيل صوت ${hourId} بعد 3 محاولات: ${lastError instanceof Error ? lastError.message : 'تحقق من الاتصال'}`);
 }
 
 export async function deleteAgpeyaAudio(hourId: AgpeyaHourId): Promise<void> {

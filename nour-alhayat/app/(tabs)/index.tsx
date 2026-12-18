@@ -1,4 +1,4 @@
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { Href, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -22,15 +22,17 @@ function greeting(): string {
 }
 
 const quickActions = [
-  { label: 'الأجبية الآن', icon: 'flame-outline' as const, route: '/(tabs)/agpeya' as Href },
-  { label: 'ترانيم مميزة', icon: 'musical-notes-outline' as const, route: '/(tabs)/hymns' as Href },
   { label: 'الكتاب المقدس', icon: 'book-outline' as const, route: '/(tabs)/bible' as Href },
+  { label: 'الأجبية', icon: 'flame-outline' as const, route: '/(tabs)/agpeya' as Href },
+  { label: 'الترانيم', icon: 'musical-notes-outline' as const, route: '/(tabs)/hymns' as Href },
   { label: 'الإعدادات', icon: 'settings-outline' as const, route: '/(tabs)/settings' as Href },
 ];
 
 export default function Home() {
   const { theme } = useTheme();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 600;
   const today = new Intl.DateTimeFormat('ar-EG', {
     weekday: 'long',
     day: 'numeric',
@@ -45,7 +47,7 @@ export default function Home() {
             <AppText variant="bodySmall" color="secondary">{greeting()}</AppText>
             <IconButton name="settings-outline" onPress={() => router.push('/(tabs)/settings')} />
           </View>
-          <AppText variant="display">نور الحياة</AppText>
+          <AppText variant="display">MyBible</AppText>
           <AppText variant="caption" color="tertiary">{today}</AppText>
         </MotionView>
 
@@ -81,11 +83,11 @@ export default function Home() {
 
         <MotionView entering={FadeIn} style={{ marginTop: theme.spacing.xl }}>
           <AppText variant="title" style={{ marginBottom: theme.spacing.md }}>اختصارات</AppText>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.md }}>
+          <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', gap: isTablet ? theme.spacing.lg : theme.spacing.xs }}>
             {quickActions.map((item) => (
-              <Card key={item.label} onPress={() => router.push(item.route)} style={{ width: '47%', minHeight: 100 }}>
-                <Ionicons name={item.icon} size={28} color={theme.colors.primary} />
-                <AppText variant="body" style={{ marginTop: theme.spacing.sm, fontFamily: 'Cairo-SemiBold' }}>{item.label}</AppText>
+              <Card key={item.label} onPress={() => router.push(item.route)} padding={isTablet ? 16 : 8} style={{ flex: 1, minHeight: isTablet ? 112 : 92, alignItems: 'center', justifyContent: 'center', borderRadius: isTablet ? theme.radius.xl : theme.radius.md }}>
+                <Ionicons name={item.icon} size={isTablet ? 30 : 24} color={theme.colors.primary} />
+                <AppText variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={{ width: '100%', textAlign: 'center', marginTop: theme.spacing.sm, fontFamily: 'Cairo-SemiBold' }}>{item.label}</AppText>
               </Card>
             ))}
           </View>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,7 +10,7 @@ import { useTheme } from '@/providers/ThemeProvider';
 import { useBibleChapter } from '@/hooks/useBibleChapter';
 import { getBookById } from '@/constants/bibleBooks';
 import { AudioPlayerBar } from '@/components/player/AudioPlayerBar';
-import { downloadAudio, getLocalAudioPath, isAudioCached } from '@/services/youversion/audio';
+import { getOnlineAudioUrl } from '@/services/youversion/audio';
 
 const FONT_KEY = '@nour/bible-font-size';
 
@@ -30,8 +30,14 @@ export default function ReadingScreen() {
   const [fontSize, setFontSize] = useState(20);
   const [showFontPanel, setShowFontPanel] = useState(false);
   const [audioUri, setAudioUri] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const hasPreviousChapter = Boolean(book && chapterNumber > 1);
+  const hasNextChapter = Boolean(book && chapterNumber < book.chapterCount);
+
+  const openChapter = (nextChapter: number) => {
+    if (!book || nextChapter < 1 || nextChapter > book.chapterCount) return;
+    router.replace({ pathname: '/(tabs)/bible/[bookId]/[chapter]', params: { bookId, chapter: String(nextChapter) } } as Href);
+  };
 
   useEffect(() => {
     void AsyncStorage.getItem(FONT_KEY).then((value) => {
@@ -48,33 +54,13 @@ export default function ReadingScreen() {
     void AsyncStorage.setItem(FONT_KEY, String(next));
   };
 
-  const startAudioDownload = async () => {
-    setDownloading(true);
-    setDownloadProgress(0);
-    try {
-      const uri = await downloadAudio(bookId, chapterNumber, setDownloadProgress);
-      setAudioUri(uri);
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'فشل تحميل الصوت';
-      Alert.alert('خطأ', message);
-    } finally {
-      setDownloading(false);
-    }
-  };
-
   const handleListen = async () => {
     try {
-      if (await isAudioCached(bookId, chapterNumber)) {
-        setAudioUri(await getLocalAudioPath(bookId, chapterNumber));
-        return;
-      }
-      Alert.alert('تحميل الصوت', 'سيتم تحميل الملف الصوتي. هل تريد المتابعة؟', [
-        { text: 'إلغاء', style: 'cancel' },
-        { text: 'تحميل وتشغيل', onPress: () => { void startAudioDownload(); } },
-      ]);
+      setAudioError(null);
+      setAudioUri(await getOnlineAudioUrl(bookId, chapterNumber));
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'تعذر تجهيز الصوت';
-      Alert.alert('خطأ', message);
+      setAudioUri(null);
+      setAudioError(cause instanceof Error ? cause.message : 'تعذر تشغيل صوت الإصحاح');
     }
   };
 
@@ -96,18 +82,13 @@ export default function ReadingScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top']}>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: theme.spacing.sm }}>
         <IconButton name="chevron-forward" onPress={() => router.back()} />
+        <IconButton name="play-skip-back" disabled={!hasPreviousChapter} onPress={() => openChapter(chapterNumber - 1)} />
         <AppText variant="title" style={{ flex: 1, textAlign: 'center' }}>{book?.name} {chapterNumber}</AppText>
-        {downloading ? <ActivityIndicator color={theme.colors.primary} /> : <IconButton name="headset-outline" onPress={() => { void handleListen(); }} />}
+        <IconButton name="play-skip-forward" disabled={!hasNextChapter} onPress={() => openChapter(chapterNumber + 1)} />
+        <IconButton name="headset-outline" onPress={() => { void handleListen(); }} />
         <IconButton name="text-outline" onPress={() => setShowFontPanel((visible) => !visible)} />
       </View>
-      {downloading && (
-        <View style={{ paddingHorizontal: theme.spacing.xl, paddingBottom: theme.spacing.sm }}>
-          <AppText variant="caption" color="secondary" align="center">جارٍ تحميل الصوت {Math.round(downloadProgress * 100)}%</AppText>
-          <View style={{ height: 4, marginTop: theme.spacing.xs, backgroundColor: theme.colors.border, borderRadius: theme.radius.full }}>
-            <View style={{ height: 4, width: `${downloadProgress * 100}%`, backgroundColor: theme.colors.primary, borderRadius: theme.radius.full }} />
-          </View>
-        </View>
-      )}
+      {audioError && <AppText variant="caption" color="danger" align="center" style={{ paddingHorizontal: theme.spacing.lg }}>{audioError}</AppText>}
       {fromCache && <AppText variant="caption" color="tertiary" align="center">متاح من الذاكرة</AppText>}
       <ScrollView contentContainerStyle={{ padding: theme.spacing.xl, paddingBottom: 120 }}>
         {data.verses.map((verse) => (
@@ -136,11 +117,11 @@ export default function ReadingScreen() {
           title={`${book?.name ?? bookId} ${chapterNumber}`}
           subtitle="الكتاب المقدس - صوت"
           onClose={() => setAudioUri(null)}
-          onEnded={() => {
-            if (book && chapterNumber < book.chapterCount) {
-              router.replace({ pathname: '/(tabs)/bible/[bookId]/[chapter]', params: { bookId, chapter: String(chapterNumber + 1) } } as Href);
-            }
-          }}
+          onEnded={() => openChapter(chapterNumber + 1)}
+          onPrevious={() => openChapter(chapterNumber - 1)}
+          onNext={() => openChapter(chapterNumber + 1)}
+          hasPrevious={hasPreviousChapter}
+          hasNext={hasNextChapter}
         />
       )}
     </SafeAreaView>
