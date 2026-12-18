@@ -38,6 +38,7 @@ export default function AgpeyaReadingScreen() {
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState(0);
   const downloadInFlightRef = useRef(false);
+  const [selectedSection, setSelectedSection] = useState(-1);
 
   useEffect(() => {
     setLastOpenedHour(hourId);
@@ -102,6 +103,7 @@ export default function AgpeyaReadingScreen() {
   }
 
   const sections = [...data.sections].sort((a, b) => a.order - b.order);
+  const visibleSections = selectedSection < 0 ? sections : sections.filter((_, index) => index === selectedSection);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top']}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs }}>
@@ -127,6 +129,13 @@ export default function AgpeyaReadingScreen() {
 
       <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 180 }}>
         <Card style={{ marginBottom: theme.spacing.lg }}><AppText variant="bodySmall" color="secondary">{meta.nameAr} — {meta.timeLabelAr}</AppText></Card>
+        <View style={{ marginBottom: theme.spacing.lg }}>
+          <AppText variant="caption" color="secondary" style={{ marginBottom: theme.spacing.sm }}>انتقل مباشرة إلى قسم الصلاة</AppText>
+          <ScrollView horizontal inverted showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm, paddingVertical: 2 }}>
+            <Pressable onPress={() => setSelectedSection(-1)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection < 0 ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" style={{ color: selectedSection < 0 ? theme.colors.surface : theme.colors.textPrimary }}>كل الصلاة</AppText></Pressable>
+            {sections.map((section, index) => <Pressable key={`${section.order}-${index}`} onPress={() => setSelectedSection(index)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection === index ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" numberOfLines={1} style={{ maxWidth: 150, color: selectedSection === index ? theme.colors.surface : theme.colors.textPrimary }}>{section.titleAr ?? (section.type === 'psalm' ? `مزمور ${index + 1}` : section.type === 'gospel' ? 'الإنجيل' : 'صلاة')}</AppText></Pressable>)}
+          </ScrollView>
+        </View>
         <Card onPress={() => { void handleListen(); }} style={{ marginBottom: theme.spacing.lg, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, backgroundColor: theme.colors.surfaceElevated }}>
           <View style={{ width: 44, height: 44, borderRadius: theme.radius.full, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={audioUri ? 'volume-high' : 'headset'} size={22} color={theme.colors.surface} />
@@ -137,7 +146,7 @@ export default function AgpeyaReadingScreen() {
           </View>
           {downloading && <ActivityIndicator color={theme.colors.primary} />}
         </Card>
-        {sections.length === 0 ? <AppText variant="body" color="secondary" align="center">لا توجد أقسام متاحة لهذه الساعة.</AppText> : sections.map((section, index) => <SectionView key={`${section.order}-${index}`} section={section} fontSize={fontSize} />)}
+        {sections.length === 0 ? <AppText variant="body" color="secondary" align="center">لا توجد أقسام متاحة لهذه الساعة.</AppText> : visibleSections.map((section, index) => <SectionView key={`${section.order}-${index}`} section={section} fontSize={fontSize} />)}
         <View style={{ alignItems: 'center', marginTop: theme.spacing['2xl'], paddingBottom: theme.spacing.xl }}>
           <Ionicons name="sparkles-outline" size={20} color={theme.colors.accent} />
           <AppText variant="caption" color="tertiary" style={{ marginTop: theme.spacing.sm }}>انتهت {meta.nameAr}</AppText>
