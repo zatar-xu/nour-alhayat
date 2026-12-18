@@ -131,7 +131,7 @@ export default function AgpeyaReadingScreen() {
         <Card style={{ marginBottom: theme.spacing.lg }}><AppText variant="bodySmall" color="secondary">{meta.nameAr} — {meta.timeLabelAr}</AppText></Card>
         <View style={{ marginBottom: theme.spacing.lg }}>
           <AppText variant="caption" color="secondary" style={{ marginBottom: theme.spacing.sm }}>انتقل مباشرة إلى قسم الصلاة</AppText>
-          <ScrollView horizontal inverted showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm, paddingVertical: 2 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm, paddingVertical: 2, flexDirection: 'row-reverse' }}>
             <Pressable onPress={() => setSelectedSection(-1)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection < 0 ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" style={{ color: selectedSection < 0 ? theme.colors.surface : theme.colors.textPrimary }}>كل الصلاة</AppText></Pressable>
             {sections.map((section, index) => <Pressable key={`${section.order}-${index}`} onPress={() => setSelectedSection(index)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection === index ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" numberOfLines={1} style={{ maxWidth: 150, color: selectedSection === index ? theme.colors.surface : theme.colors.textPrimary }}>{section.titleAr ?? (section.type === 'psalm' ? `مزمور ${index + 1}` : section.type === 'gospel' ? 'الإنجيل' : 'صلاة')}</AppText></Pressable>)}
           </ScrollView>
