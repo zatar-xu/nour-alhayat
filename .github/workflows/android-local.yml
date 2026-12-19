@@ -11,6 +11,10 @@ on:
       - 'nour-alhayat/data/**'
       - 'nour-alhayat/package*.json'
       - 'nour-alhayat/app.json'
+      - 'nour-alhayat/specs/**'
+      - 'nour-alhayat/shared/**'
+      - 'nour-alhayat/native/**'
+      - 'nour-alhayat/android/**'
 
 permissions:
   contents: read

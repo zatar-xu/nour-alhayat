@@ -45,5 +45,13 @@
     "web": "expo start --web",
     "web:build": "expo export --platform web"
   },
-  "private": true
+  "private": true,
+  "codegenConfig": {
+    "name": "AppSpecs",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "com.personal.nouralhayat.specs"
+    }
+  }
 }

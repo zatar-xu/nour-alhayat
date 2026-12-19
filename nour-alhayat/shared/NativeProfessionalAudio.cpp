@@ -1,0 +1,75 @@
+#include "NativeProfessionalAudio.h"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace facebook::react {
+
+NativeProfessionalAudio::NativeProfessionalAudio(std::shared_ptr<CallInvoker> jsInvoker)
+    : NativeProfessionalAudioCxxSpec(std::move(jsInvoker)) {}
+
+std::string NativeProfessionalAudio::getEngineVersion(jsi::Runtime&) {
+  return "nour-audio-core/0.1.0";
+}
+
+double NativeProfessionalAudio::createSession(jsi::Runtime&, double sampleRate,
+                                              double blockSize, double channels) {
+  const auto safeRate = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 192000.0) : 48000.0;
+  const auto safeBlock = std::isfinite(blockSize) ? std::clamp(blockSize, 16.0, 8192.0) : 512.0;
+  const auto safeChannels = std::isfinite(channels) ? std::clamp(channels, 1.0, 2.0) : 2.0;
+
+  auto engine = std::make_unique<nour::audio::MixerEngine>();
+  engine->prepare(safeRate, static_cast<int>(safeBlock), static_cast<int>(safeChannels));
+
+  std::lock_guard lock(mutex_);
+  const auto id = nextSessionId_++;
+  sessions_.emplace(id, std::move(engine));
+  return static_cast<double>(id);
+}
+
+nour::audio::MixerEngine* NativeProfessionalAudio::findSession(double sessionId) {
+  if (!std::isfinite(sessionId)) return nullptr;
+  const auto id = static_cast<int>(sessionId);
+  const auto it = sessions_.find(id);
+  return it == sessions_.end() ? nullptr : it->second.get();
+}
+
+void NativeProfessionalAudio::setCoreParameters(jsi::Runtime&, double sessionId,
+                                                double inputGainDb, double outputGainDb,
+                                                double pan, double limiterCeilingDb,
+                                                double limiterReleaseMs, bool bypass) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.inputGainDb = static_cast<float>(inputGainDb);
+  parameters.outputGainDb = static_cast<float>(outputGainDb);
+  parameters.pan = static_cast<float>(pan);
+  parameters.limiterCeilingDb = static_cast<float>(limiterCeilingDb);
+  parameters.limiterReleaseMs = static_cast<float>(limiterReleaseMs);
+  parameters.bypass = bypass;
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setEqBand(jsi::Runtime&, double sessionId, double bandIndex,
+                                        double frequencyHz, double gainDb, double q,
+                                        bool enabled) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  const auto index = static_cast<int>(bandIndex);
+  if (index < 0 || index >= 4) throw std::out_of_range("EQ band must be between 0 and 3");
+  auto parameters = engine->parameters();
+  parameters.eq[static_cast<std::size_t>(index)] = {
+      static_cast<float>(frequencyHz), static_cast<float>(gainDb), static_cast<float>(q), enabled};
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::disposeSession(jsi::Runtime&, double sessionId) {
+  std::lock_guard lock(mutex_);
+  if (!std::isfinite(sessionId)) return;
+  sessions_.erase(static_cast<int>(sessionId));
+}
+
+}  // namespace facebook::react
