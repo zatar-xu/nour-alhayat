@@ -174,12 +174,34 @@ function parseVtt(text) {
   return lines;
 }
 
+async function getYoutubeCaptionTrack(videoId) {
+  const { Innertube } = await import('youtubei.js');
+  const client = await Innertube.create();
+  const info = await client.getInfo(videoId);
+  const tracks = info.captions?.caption_tracks || [];
+  const track = tracks.sort((a, b) => {
+    const rank = (item) => item.language_code?.startsWith('ar') ? 0 : item.language_code?.startsWith('en') ? 1 : 2;
+    return rank(a) - rank(b);
+  })[0];
+  return track?.base_url ? `${track.base_url}&fmt=vtt` : null;
+}
+
 app.get('/api/lyrics', async (req, res) => {
   const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-lyrics-'));
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
+    try {
+      const captionUrl = await getYoutubeCaptionTrack(videoId);
+      if (captionUrl) {
+        const captionResponse = await fetch(captionUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
+        if (captionResponse.ok) {
+          const lines = parseVtt(await captionResponse.text());
+          if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+        }
+      }
+    } catch (captionError) { console.warn('youtubei captions failed:', captionError.message); }
     const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: 90000 });
     const track = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((item) => item?.url);
     if (track?.url) {
