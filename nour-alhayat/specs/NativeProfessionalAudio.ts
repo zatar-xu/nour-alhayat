@@ -20,6 +20,20 @@ export interface Spec extends TurboModule {
     q: number,
     enabled: boolean,
   ) => void;
+  readonly setDynamics: (
+    sessionId: number,
+    thresholdDb: number,
+    ratio: number,
+    attackMs: number,
+    releaseMs: number,
+  ) => void;
+  readonly setDelay: (
+    sessionId: number,
+    timeMs: number,
+    feedback: number,
+    mix: number,
+  ) => void;
+  readonly setStereoWidth: (sessionId: number, width: number) => void;
   readonly disposeSession: (sessionId: number) => void;
 }
 

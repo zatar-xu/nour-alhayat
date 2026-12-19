@@ -23,6 +23,10 @@ int main() {
   engine.prepare(sampleRate, samples, 2);
   auto parameters = engine.parameters();
   parameters.inputGainDb = -6.0f;
+  parameters.compressorThresholdDb = -18.0f;
+  parameters.compressorRatio = 4.0f;
+  parameters.delayTimeMs = 20.0f;
+  parameters.delayMix = 0.15f;
   parameters.eq[0] = {.frequencyHz = 1000.0f, .gainDb = 6.0f, .q = 1.0f, .enabled = true};
   engine.setParameters(parameters);
   engine.process(buffer);

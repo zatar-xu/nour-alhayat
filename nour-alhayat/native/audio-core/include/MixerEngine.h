@@ -20,6 +20,14 @@ struct MixerParameters {
   float pan = 0.0f;
   float limiterCeilingDb = -1.0f;
   float limiterReleaseMs = 100.0f;
+  float compressorThresholdDb = 0.0f;
+  float compressorRatio = 1.0f;
+  float compressorAttackMs = 10.0f;
+  float compressorReleaseMs = 100.0f;
+  float delayTimeMs = 0.0f;
+  float delayFeedback = 0.0f;
+  float delayMix = 0.0f;
+  float stereoWidth = 1.0f;
   bool bypass = false;
   std::array<EqBand, 4> eq{};
 };
@@ -52,6 +60,8 @@ class MixerEngine final {
   juce::dsp::Gain<float> outputGain_;
   std::array<Filter, 4> filters_{};
   juce::dsp::Limiter<float> limiter_;
+  juce::dsp::Compressor<float> compressor_;
+  juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
 };
 
 }  // namespace nour::audio

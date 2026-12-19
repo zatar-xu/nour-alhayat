@@ -27,6 +27,9 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   inputGain_.prepare(spec);
   outputGain_.prepare(spec);
   limiter_.prepare(spec);
+  compressor_.prepare(spec);
+  delayLine_.prepare(spec);
+  delayLine_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
   limiter_.setThreshold(parameters_.limiterCeilingDb);
   limiter_.setRelease(parameters_.limiterReleaseMs);
   for (auto& filter : filters_) filter.prepare(spec);
@@ -38,6 +41,8 @@ void MixerEngine::reset() noexcept {
   inputGain_.reset();
   outputGain_.reset();
   limiter_.reset();
+  compressor_.reset();
+  delayLine_.reset();
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -48,6 +53,14 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.pan = clampFinite(parameters_.pan, -1.0f, 1.0f, 0.0f);
   parameters_.limiterCeilingDb = clampFinite(parameters_.limiterCeilingDb, -20.0f, 0.0f, -1.0f);
   parameters_.limiterReleaseMs = clampFinite(parameters_.limiterReleaseMs, 1.0f, 1000.0f, 100.0f);
+  parameters_.compressorThresholdDb = clampFinite(parameters_.compressorThresholdDb, -60.0f, 0.0f, 0.0f);
+  parameters_.compressorRatio = clampFinite(parameters_.compressorRatio, 1.0f, 20.0f, 1.0f);
+  parameters_.compressorAttackMs = clampFinite(parameters_.compressorAttackMs, 0.1f, 200.0f, 10.0f);
+  parameters_.compressorReleaseMs = clampFinite(parameters_.compressorReleaseMs, 1.0f, 2000.0f, 100.0f);
+  parameters_.delayTimeMs = clampFinite(parameters_.delayTimeMs, 0.0f, 2000.0f, 0.0f);
+  parameters_.delayFeedback = clampFinite(parameters_.delayFeedback, 0.0f, 0.95f, 0.0f);
+  parameters_.delayMix = clampFinite(parameters_.delayMix, 0.0f, 1.0f, 0.0f);
+  parameters_.stereoWidth = clampFinite(parameters_.stereoWidth, 0.0f, 2.0f, 1.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -58,6 +71,11 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   outputGain_.setGainDecibels(parameters_.outputGainDb);
   limiter_.setThreshold(parameters_.limiterCeilingDb);
   limiter_.setRelease(parameters_.limiterReleaseMs);
+  compressor_.setThreshold(parameters_.compressorThresholdDb);
+  compressor_.setRatio(parameters_.compressorRatio);
+  compressor_.setAttack(parameters_.compressorAttackMs);
+  compressor_.setRelease(parameters_.compressorReleaseMs);
+  delayLine_.setDelay(static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f));
   updateFilters();
 }
 
@@ -84,6 +102,21 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   for (std::size_t i = 0; i < filters_.size(); ++i) {
     if (parameters_.eq[i].enabled) filters_[i].process(context);
   }
+  compressor_.process(context);
+
+  if (parameters_.delayMix > 0.0f && parameters_.delayTimeMs > 0.0f) {
+    const auto delayMix = parameters_.delayMix;
+    const auto dryMix = 1.0f - delayMix;
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      for (int channel = 0; channel < numChannels; ++channel) {
+        const auto input = buffer.getSample(channel, sample);
+        const auto delayed = delayLine_.popSample(channel,
+            static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f), false);
+        delayLine_.pushSample(channel, input + delayed * parameters_.delayFeedback);
+        buffer.setSample(channel, sample, input * dryMix + delayed * delayMix);
+      }
+    }
+  }
   limiter_.process(context);
   outputGain_.process(context);
 
@@ -97,6 +130,18 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
       left[sample] *= leftGain;
       right[sample] *= rightGain;
+    }
+  }
+
+  if (numChannels >= 2 && parameters_.stereoWidth != 1.0f) {
+    const auto width = parameters_.stereoWidth;
+    auto* left = buffer.getWritePointer(0);
+    auto* right = buffer.getWritePointer(1);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      const auto mid = (left[sample] + right[sample]) * 0.5f;
+      const auto side = (left[sample] - right[sample]) * 0.5f * width;
+      left[sample] = mid + side;
+      right[sample] = mid - side;
     }
   }
 }

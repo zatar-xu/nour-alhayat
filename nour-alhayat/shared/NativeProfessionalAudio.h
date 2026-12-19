@@ -21,6 +21,10 @@ class NativeProfessionalAudio final
                          double limiterReleaseMs, bool bypass);
   void setEqBand(jsi::Runtime& rt, double sessionId, double bandIndex, double frequencyHz,
                  double gainDb, double q, bool enabled);
+  void setDynamics(jsi::Runtime& rt, double sessionId, double thresholdDb, double ratio,
+                   double attackMs, double releaseMs);
+  void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
+  void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void disposeSession(jsi::Runtime& rt, double sessionId);
 
  private:

@@ -66,6 +66,40 @@ void NativeProfessionalAudio::setEqBand(jsi::Runtime&, double sessionId, double 
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setDynamics(jsi::Runtime&, double sessionId, double thresholdDb,
+                                          double ratio, double attackMs, double releaseMs) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.compressorThresholdDb = static_cast<float>(thresholdDb);
+  parameters.compressorRatio = static_cast<float>(ratio);
+  parameters.compressorAttackMs = static_cast<float>(attackMs);
+  parameters.compressorReleaseMs = static_cast<float>(releaseMs);
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
+                                       double feedback, double mix) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.delayTimeMs = static_cast<float>(timeMs);
+  parameters.delayFeedback = static_cast<float>(feedback);
+  parameters.delayMix = static_cast<float>(mix);
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setStereoWidth(jsi::Runtime&, double sessionId, double width) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.stereoWidth = static_cast<float>(width);
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::disposeSession(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   if (!std::isfinite(sessionId)) return;
