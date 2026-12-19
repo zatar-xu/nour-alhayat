@@ -21,6 +21,8 @@ target_link_libraries(nour_audio_core PUBLIC
   juce::juce_dsp
   juce::juce_audio_basics
   juce::juce_audio_formats
+  juce::juce_audio_devices
+  juce::juce_audio_sources
   juce::juce_core
 )
 target_compile_definitions(nour_audio_core PUBLIC

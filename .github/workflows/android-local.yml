@@ -47,6 +47,8 @@ jobs:
             ${{ runner.os }}-gradle-
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Fetch JUCE native dependency
+        run: JUCE_VERSION=8.0.8 JUCE_SHA256=08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152 ./scripts/fetch-juce.sh
       - name: Add R8 rules for Java desktop-only references
         run: |
           printf "%s\n" "-dontwarn java.lang.management.BufferPoolMXBean" >> android/app/proguard-rules.pro

@@ -7,6 +7,9 @@
 
 #include "../native/audio-core/include/MixerEngine.h"
 #include "../native/audio-core/include/OfflineRenderer.h"
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_audio_sources/juce_audio_sources.h>
 
 namespace facebook::react {
 
@@ -35,6 +38,8 @@ class NativeProfessionalAudio final
   std::string getMasteringMetrics(jsi::Runtime& rt, double sessionId);
   std::string getSpectrogram(jsi::Runtime& rt, double sessionId, double frames);
   std::string renderFile(jsi::Runtime& rt, double sessionId, std::string inputPath, std::string outputPath);
+  void startRealtimeFile(jsi::Runtime& rt, double sessionId, std::string inputPath);
+  void stopRealtime(jsi::Runtime& rt, double sessionId);
   void disposeSession(jsi::Runtime& rt, double sessionId);
 
  private:
@@ -43,6 +48,12 @@ class NativeProfessionalAudio final
   std::mutex mutex_;
   int nextSessionId_ = 1;
   std::unordered_map<int, std::unique_ptr<nour::audio::MixerEngine>> sessions_;
+  juce::AudioFormatManager formats_;
+  juce::AudioDeviceManager deviceManager_;
+  juce::AudioSourcePlayer player_;
+  juce::AudioTransportSource transport_;
+  std::unique_ptr<juce::AudioFormatReaderSource> realtimeSource_;
+  bool realtimeRunning_ = false;
 };
 
 }  // namespace facebook::react

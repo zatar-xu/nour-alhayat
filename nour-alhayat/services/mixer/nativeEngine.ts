@@ -16,6 +16,8 @@ export interface ProfessionalAudioNative {
   getMasteringMetrics(sessionId: number): string;
   getSpectrogram(sessionId: number, frames: number): string;
   renderFile(sessionId: number, inputPath: string, outputPath: string): string;
+  startRealtimeFile(sessionId: number, inputPath: string): void;
+  stopRealtime(sessionId: number): void;
   disposeSession(sessionId: number): void;
 }
 

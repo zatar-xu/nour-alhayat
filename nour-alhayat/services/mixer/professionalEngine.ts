@@ -41,6 +41,12 @@ export class ProfessionalMixerSession {
     try { return this.native.renderFile(this.id, inputPath, outputPath); } catch { return null; }
   }
 
+  startRealtimeFile(inputPath: string): boolean {
+    try { this.native.startRealtimeFile(this.id, inputPath); return true; } catch { return false; }
+  }
+
+  stopRealtime(): void { try { this.native.stopRealtime(this.id); } catch {} }
+
   setRouting(auxSendDb: number, auxReturnDb: number, stereoWidth: number): void {
     this.native.setBusRouting(this.id, auxSendDb, auxReturnDb);
     this.native.setStereoWidth(this.id, stereoWidth);
