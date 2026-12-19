@@ -202,15 +202,17 @@ app.get('/api/lyrics', async (req, res) => {
         }
       }
     } catch (captionError) { console.warn('youtubei captions failed:', captionError.message); }
-    const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: 90000 });
-    const track = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((item) => item?.url);
-    if (track?.url) {
-      const captionResponse = await fetch(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
-      if (captionResponse.ok) {
-        const lines = parseVtt(await captionResponse.text());
-        if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+    try {
+      const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: 90000 });
+      const track = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((item) => item?.url);
+      if (track?.url) {
+        const captionResponse = await fetch(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
+        if (captionResponse.ok) {
+          const lines = parseVtt(await captionResponse.text());
+          if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+        }
       }
-    }
+    } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); }
     res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
   } catch (error) {
     res.status(502).json({ error: error instanceof Error ? error.message : 'تعذر استخراج كلمات الفيديو' });
