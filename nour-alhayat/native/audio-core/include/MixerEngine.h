@@ -37,6 +37,8 @@ struct MixerParameters {
   float chorusRateHz = 1.5f;
   float chorusDepth = 0.0f;
   float chorusMix = 0.0f;
+  float auxSendDb = -60.0f;
+  float auxReturnDb = 0.0f;
   bool bypass = false;
   std::array<EqBand, 4> eq{};
 };
@@ -76,6 +78,7 @@ class MixerEngine final {
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   juce::dsp::Reverb reverb_;
   juce::dsp::Chorus<float> chorus_;
+  juce::AudioBuffer<float> auxBuffer_;
   float lastPeak_ = 0.0f;
   float lastRms_ = 0.0f;
   juce::dsp::FFT fft_{11};

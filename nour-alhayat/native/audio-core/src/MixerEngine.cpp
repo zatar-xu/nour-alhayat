@@ -32,6 +32,7 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   delayLine_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
   reverb_.prepare(spec);
   chorus_.prepare(spec);
+  auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
   fftData_.assign(4096, 0.0f);
   spectrum_.assign(1024, 0.0f);
   limiter_.setThreshold(parameters_.limiterCeilingDb);
@@ -49,6 +50,7 @@ void MixerEngine::reset() noexcept {
   delayLine_.reset();
   reverb_.reset();
   chorus_.reset();
+  auxBuffer_.clear();
   lastPeak_ = 0.0f;
   lastRms_ = 0.0f;
   std::fill(fftData_.begin(), fftData_.end(), 0.0f);
@@ -80,6 +82,8 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.chorusRateHz = clampFinite(parameters_.chorusRateHz, 0.1f, 20.0f, 1.5f);
   parameters_.chorusDepth = clampFinite(parameters_.chorusDepth, 0.0f, 1.0f, 0.0f);
   parameters_.chorusMix = clampFinite(parameters_.chorusMix, 0.0f, 1.0f, 0.0f);
+  parameters_.auxSendDb = clampFinite(parameters_.auxSendDb, -60.0f, 12.0f, -60.0f);
+  parameters_.auxReturnDb = clampFinite(parameters_.auxReturnDb, -60.0f, 12.0f, 0.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -123,12 +127,27 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   juce::dsp::ProcessContextReplacing<float> context(block);
   context.isBypassed = false;
   inputGain_.process(context);
+  // Capture a post-input-gain copy for the auxiliary bus before inserts.
+  const auto auxChannels = std::min(auxBuffer_.getNumChannels(), numChannels);
+  for (int channel = 0; channel < auxChannels; ++channel)
+    auxBuffer_.copyFrom(channel, 0, buffer, channel, 0, buffer.getNumSamples());
+  auxBuffer_.applyGain(juce::Decibels::decibelsToGain(parameters_.auxSendDb));
   for (std::size_t i = 0; i < filters_.size(); ++i) {
     if (parameters_.eq[i].enabled) filters_[i].process(context);
   }
   compressor_.process(context);
   chorus_.process(context);
-  reverb_.process(context);
+
+  if (parameters_.auxSendDb > -59.9f) {
+    juce::dsp::AudioBlock<float> auxBlock(auxBuffer_.getArrayOfWritePointers(),
+                                          static_cast<size_t>(auxChannels),
+                                          static_cast<size_t>(buffer.getNumSamples()));
+    juce::dsp::ProcessContextReplacing<float> auxContext(auxBlock);
+    reverb_.process(auxContext);
+    const auto returnGain = juce::Decibels::decibelsToGain(parameters_.auxReturnDb);
+    for (int channel = 0; channel < auxChannels; ++channel)
+      buffer.addFrom(channel, 0, auxBuffer_, channel, 0, buffer.getNumSamples(), returnGain);
+  }
 
   if (parameters_.delayMix > 0.0f && parameters_.delayTimeMs > 0.0f) {
     const auto delayMix = parameters_.delayMix;

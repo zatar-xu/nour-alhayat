@@ -126,6 +126,17 @@ void NativeProfessionalAudio::setChorus(jsi::Runtime&, double sessionId, double 
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setBusRouting(jsi::Runtime&, double sessionId, double auxSendDb,
+                                            double auxReturnDb) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.auxSendDb = static_cast<float>(auxSendDb);
+  parameters.auxReturnDb = static_cast<float>(auxReturnDb);
+  engine->setParameters(parameters);
+}
+
 std::string NativeProfessionalAudio::getMeters(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   auto* engine = findSession(sessionId);

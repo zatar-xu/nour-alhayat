@@ -48,6 +48,7 @@ export interface Spec extends TurboModule {
     depth: number,
     mix: number,
   ) => void;
+  readonly setBusRouting: (sessionId: number, auxSendDb: number, auxReturnDb: number) => void;
   readonly getMeters: (sessionId: number) => string;
   readonly getSpectrum: (sessionId: number, bins: number) => string;
   readonly disposeSession: (sessionId: number) => void;
