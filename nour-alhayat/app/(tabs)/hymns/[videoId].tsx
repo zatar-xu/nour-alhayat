@@ -59,6 +59,7 @@ export default function HymnPlayer() {
   const [repeat, setRepeat] = useState<'off' | 'one' | 'all'>('off');
   const [lyrics, setLyrics] = useState<HymnLyrics | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [lyricsError, setLyricsError] = useState<string | null>(null);
   const [showLyrics, setShowLyrics] = useState(true);
   const [playerTab, setPlayerTab] = useState<'next' | 'lyrics' | 'related'>('next');
   const [navigationItems, setNavigationItems] = useState<HymnVideo[]>([]);
@@ -200,6 +201,7 @@ export default function HymnPlayer() {
   const loadLyrics = async (durationSeconds: number) => {
     if (!videoId || lyricsLoading || lyrics) return;
     setLyricsLoading(true);
+    setLyricsError(null);
     try {
       let result: HymnLyrics | null = null;
       // First pass uses captions and public lyric indexes; the second pass
@@ -209,6 +211,7 @@ export default function HymnPlayer() {
         if (!result && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200));
       }
       setLyrics(result);
+      if (!result) setLyricsError('تعذر استخراج الكلمات تلقائيًا من مصادر الترجمة والصوت');
     } finally { setLyricsLoading(false); }
   };
 
@@ -363,7 +366,7 @@ export default function HymnPlayer() {
         <Pressable onPress={handleDownload}><AppText variant="caption" style={{ color: downloaded ? theme.colors.success : '#FFF' }}>{downloaded ? 'تم الحفظ' : 'تنزيل'}</AppText></Pressable>
         <Pressable onPress={() => router.back()}><AppText variant="caption" style={{ color: '#FFF' }}>رجوع</AppText></Pressable>
       </ScrollView>
-      {playerTab === 'lyrics' && <LyricsBottomSheet visible={showLyrics} title="الكلمات المتزامنة" onClose={() => setShowLyrics(false)}><LyricsPanel lyrics={lyrics} currentMs={current * 1000} loading={lyricsLoading} theme={theme} /></LyricsBottomSheet>}
+      {playerTab === 'lyrics' && <LyricsBottomSheet visible={showLyrics} title="الكلمات المتزامنة" onClose={() => setShowLyrics(false)}><LyricsPanel lyrics={lyrics} currentMs={current * 1000} loading={lyricsLoading} error={lyricsError} onRetry={() => { void loadLyrics(duration); }} theme={theme} /></LyricsBottomSheet>}
       <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}><AppText variant="caption" style={{ color: '#AAA', textAlign: 'center', marginTop: 6 }}>{visualMode === 'video' && !visualError ? 'وضع الفيديو — الصوت يعمل بالخلفية' : visualError ? 'تعذر الفيديو؛ يتم عرض صورة الغلاف' : 'وضع الصورة — الصوت يعمل بالخلفية'}</AppText></View>
       <AppText variant="caption" style={{ color: '#777', textAlign: 'center', marginTop: 8 }}>YouTube</AppText>
       {downloading && <AppText variant="caption" style={{ color: '#AAA', textAlign: 'center', marginTop: 8 }}>جارٍ تنزيل الصوت والفيديو {Math.round(downloadProgress * 100)}%...</AppText>}
@@ -371,9 +374,9 @@ export default function HymnPlayer() {
   </SafeAreaView>;
 }
 
-function LyricsPanel({ lyrics, currentMs, loading, theme }: { lyrics: HymnLyrics | null; currentMs: number; loading: boolean; theme: ReturnType<typeof useTheme>['theme'] }) {
+function LyricsPanel({ lyrics, currentMs, loading, error, onRetry, theme }: { lyrics: HymnLyrics | null; currentMs: number; loading: boolean; error: string | null; onRetry: () => void; theme: ReturnType<typeof useTheme>['theme'] }) {
   if (loading) return <View style={{ width: '100%', maxHeight: 150, padding: 16 }}><AppText variant="caption" style={{ color: '#AAA', textAlign: 'center' }}>جارٍ تحميل الكلمات المتزامنة...</AppText></View>;
-  if (!lyrics) return <View style={{ width: '100%', maxHeight: 150, padding: 16 }}><AppText variant="caption" style={{ color: '#AAA', textAlign: 'center' }}>يتم استخراج كلمات الترنيمة تلقائيًا من الترجمة والصوت...</AppText></View>;
+  if (!lyrics) return <View style={{ width: '100%', maxHeight: 180, padding: 16, alignItems: 'center' }}><AppText variant="caption" style={{ color: error ? '#FF9B9B' : '#AAA', textAlign: 'center' }}>{error ?? 'يتم استخراج كلمات الترنيمة تلقائيًا من الترجمة والصوت...'}</AppText>{error && <Pressable onPress={onRetry} style={{ marginTop: 10, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: '#FF0033' }}><AppText variant="caption" style={{ color: '#FFF' }}>إعادة المحاولة</AppText></Pressable>}</View>;
   if (lyrics.instrumental) return <View style={{ width: '100%', maxHeight: 150, padding: 16 }}><AppText variant="caption" style={{ color: '#AAA', textAlign: 'center' }}>موسيقى فقط</AppText></View>;
   if (!lyrics.lines.length && lyrics.plainLyrics) return <ScrollView style={{ width: '100%', maxHeight: 170 }} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 8 }}><AppText variant="bodySmall" align="center" style={{ color: '#FFF', lineHeight: 28 }}>{lyrics.plainLyrics}</AppText><AppText variant="caption" align="center" style={{ color: '#888', marginTop: 8 }}>كلمات غير متزامنة</AppText></ScrollView>;
   const activeIndex = lyrics.lines.reduce((index, line, candidate) => line.startMs <= currentMs ? candidate : index, 0);

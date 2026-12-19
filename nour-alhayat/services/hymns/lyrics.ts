@@ -135,8 +135,11 @@ export async function getHymnLyrics(input: { videoId: string; title: string; art
     fetchYoutubeCaptions(input.videoId).then((lyrics) => lyrics && ({ lyrics, priority: 80 })),
   ]);
   const candidates = results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
-  if (!candidates.length || score(candidates.sort((a, b) => score(b) - score(a))[0]) < 100) {
-    const hint = candidates[0]?.lyrics.plainLyrics || candidates[0]?.lyrics.lines.map((line) => line.text).join('\n') || '';
+  const current = candidates.sort((a, b) => score(b) - score(a))[0];
+  // Captions/plain indexes are useful, but for hymns we still ask the local
+  // Whisper service whenever the result is not synchronized. This prevents a
+  // weak public-index hit from suppressing the actual audio transcription.
+  if (!current || !current.lyrics.synced) {
     const whisper = await fetchLocalWhisper(input.videoId);
     if (whisper) candidates.push({ lyrics: whisper, priority: 75 });
   }
