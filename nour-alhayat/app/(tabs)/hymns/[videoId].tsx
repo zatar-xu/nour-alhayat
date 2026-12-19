@@ -40,7 +40,9 @@ export default function HymnPlayer() {
   // Resolve the signed media URL before handing it to the native player. The
   // proxy endpoint is a streaming response and is not a reliable TrackPlayer
   // source on Android (it can be opened before yt-dlp has produced headers).
-  const [sourceUri, setSourceUri] = useState<string | null>(passedLocalUri ?? null);
+  // Mount the stable proxy synchronously. The first render must not wait for
+  // navigation, library, or lyrics requests before the native player starts.
+  const [sourceUri, setSourceUri] = useState<string | null>(passedLocalUri ?? (videoId ? getHymnProxyStreamUrl(videoId, 'audio') : null));
   const [paused, setPaused] = useState(false);
   const [rate, setRate] = useState(1);
   const [duration, setDuration] = useState(0);
@@ -136,15 +138,16 @@ export default function HymnPlayer() {
         backgroundCacheRef.current = videoId;
         const cacheVideo = { videoId, title: title ?? 'ترنيمة', channelTitle: '', thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, publishedAt: '' };
         setTimeout(() => {
+          // Start audio caching almost immediately, but never await it before
+          // playback. Video caching follows after audio to limit bandwidth.
           void downloadHymn(cacheVideo, 'audio')
             .then((audioUri) => addToLibrary({ ...cacheVideo, type: 'audio', localUri: audioUri, downloadedAt: Date.now() }))
-            .then(() => new Promise<void>((resolve) => setTimeout(resolve, 1000)))
             .then(() => downloadHymn(cacheVideo, 'video'))
             .then(() => addToLibrary({ ...cacheVideo, type: 'video', localUri: `${FileSystem.documentDirectory}hymns-video/${videoId}.mp4`, downloadedAt: Date.now() }))
             .catch(() => undefined);
-        }, 1500);
+        }, 250);
       }
-      if (!hasAudioFile) {
+      if (!hasAudioFile && sourceUri?.startsWith('file://') !== true) {
         setStreamError(null);
         // Put the stable proxy into the player immediately. URL warming and
         // background caching continue in parallel, so the screen never waits

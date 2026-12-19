@@ -75,34 +75,53 @@ async function getMediaUrl(input) {
 
 async function resolveMediaUrl(input, cacheKey) {
   const args = [ytdlpRunner, '--get-url', '--format', formatFor(input.type), input.url];
-  try {
-    const { stdout } = await execFileAsync('python3', args, { maxBuffer: 1024 * 1024, timeout: 25000 });
-    const urls = stdout.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^https?:\/\//.test(line));
-    if (urls[0]) { const value = { url: urls[0], expiresAt: Date.now() + MEDIA_URL_CACHE_TTL_MS }; mediaUrlCache.set(cacheKey, value); void writePersistent('media', cacheKey, value); return urls[0]; }
-  } catch (primaryError) {
-    console.warn('Primary yt-dlp resolver failed; trying InnerTubeX:', primaryError.message);
-  }
-  try {
-    const response = await fetch(`http://127.0.0.1:4400/resolve?videoId=${encodeURIComponent(new URL(input.url).searchParams.get('v') || '')}&type=${input.type}`, { signal: AbortSignal.timeout(12000) });
-    if (response.ok) {
+  const saveResolved = (url, ttl = MEDIA_URL_CACHE_TTL_MS) => {
+    const value = { url, expiresAt: Date.now() + ttl };
+    mediaUrlCache.set(cacheKey, value);
+    void writePersistent('media', cacheKey, value);
+    return url;
+  };
+  // Race independent resolvers. The first usable URL wins; this removes the
+  // old serial yt-dlp -> InnerTube delay from the first-play critical path.
+  const ytdlp = execFileAsync('python3', args, { maxBuffer: 1024 * 1024, timeout: 25000 })
+    .then(({ stdout }) => stdout.split(/\r?\n/).map((line) => line.trim()).find((line) => /^https?:\/\//.test(line)))
+    .catch((error) => { console.warn('yt-dlp resolver failed:', error.message); return null; });
+  const innerTube = fetch(`http://127.0.0.1:4400/resolve?videoId=${encodeURIComponent(new URL(input.url).searchParams.get('v') || '')}&type=${input.type}`, { signal: AbortSignal.timeout(12000) })
+    .then(async (response) => {
+      if (!response.ok) return null;
       const fallback = await response.json();
-      const fallbackUrl = input.type === 'video' ? fallback.videoUrl : fallback.audioUrl;
-      if (fallbackUrl && /^https?:\/\//.test(fallbackUrl)) { const value = { url: fallbackUrl, expiresAt: Date.now() + MEDIA_URL_CACHE_TTL_MS }; mediaUrlCache.set(cacheKey, value); void writePersistent('media', cacheKey, value); return fallbackUrl; }
-    }
-  } catch (fallbackError) {
-    console.warn('InnerTubeX fallback failed:', fallbackError.message);
+      return input.type === 'video' ? fallback.videoUrl : fallback.audioUrl;
+    })
+    .catch((error) => { console.warn('InnerTubeX resolver failed:', error.message); return null; });
+  const candidates = [ytdlp, innerTube];
+  while (candidates.length) {
+    const winner = await Promise.race(candidates.map((promise, index) => promise.then((url) => ({ index, url }))));
+    candidates.splice(winner.index, 1);
+    if (winner.url && /^https?:\/\//.test(winner.url)) return saveResolved(winner.url);
   }
   const last = await resolveLastFallback(input.url, input.type);
   console.warn(`Last media fallback selected: ${last.provider}`);
-  const value = { url: last.mediaUrl, expiresAt: Date.now() + Math.min(MEDIA_URL_CACHE_TTL_MS, 60 * 1000) };
-  mediaUrlCache.set(cacheKey, value);
-  void writePersistent('media', cacheKey, value);
-  return last.mediaUrl;
+  return saveResolved(last.mediaUrl, Math.min(MEDIA_URL_CACHE_TTL_MS, 60 * 1000));
+}
+
+async function serveCachedMedia(input, req, res) {
+  const target = cachedMediaPath(input);
+  try {
+    const info = await fs.promises.stat(target);
+    if (info.size <= 1024) return false;
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.type(input.type === 'audio' ? 'audio/mpeg' : 'video/mp4');
+    return await new Promise((resolve) => {
+      res.sendFile(target, { acceptRanges: true }, (error) => resolve(!error));
+    });
+  } catch { return false; }
 }
 
 async function proxyStream(req, res) {
   const input = validateRequest(req, res); if (!input) return;
   try {
+    if (await serveCachedMedia(input, req, res)) return;
     const mediaUrl = await getMediaUrl(input);
     const upstream = await fetch(mediaUrl, {
       headers: {
