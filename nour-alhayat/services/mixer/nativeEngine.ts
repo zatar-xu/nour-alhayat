@@ -13,6 +13,8 @@ export interface ProfessionalAudioNative {
   setChorus(sessionId: number, rateHz: number, depth: number, mix: number): void;
   getMeters(sessionId: number): string;
   getSpectrum(sessionId: number, bins: number): string;
+  getMasteringMetrics(sessionId: number): string;
+  getSpectrogram(sessionId: number, frames: number): string;
   disposeSession(sessionId: number): void;
 }
 

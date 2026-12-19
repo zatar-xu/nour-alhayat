@@ -31,6 +31,8 @@ class NativeProfessionalAudio final
   void setBusRouting(jsi::Runtime& rt, double sessionId, double auxSendDb, double auxReturnDb);
   std::string getMeters(jsi::Runtime& rt, double sessionId);
   std::string getSpectrum(jsi::Runtime& rt, double sessionId, double bins);
+  std::string getMasteringMetrics(jsi::Runtime& rt, double sessionId);
+  std::string getSpectrogram(jsi::Runtime& rt, double sessionId, double frames);
   void disposeSession(jsi::Runtime& rt, double sessionId);
 
  private:

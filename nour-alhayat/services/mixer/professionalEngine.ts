@@ -29,6 +29,14 @@ export class ProfessionalMixerSession {
     try { return JSON.parse(this.native.getSpectrum(this.id, bins)) as number[]; } catch { return []; }
   }
 
+  masteringMetrics(): {rmsDb: number; samplePeakDb: number; clipping: boolean; stereoCorrelation: number} | null {
+    try { return JSON.parse(this.native.getMasteringMetrics(this.id)); } catch { return null; }
+  }
+
+  spectrogram(frames = 16): number[][] {
+    try { return JSON.parse(this.native.getSpectrogram(this.id, frames)) as number[][]; } catch { return []; }
+  }
+
   setRouting(auxSendDb: number, auxReturnDb: number, stereoWidth: number): void {
     this.native.setBusRouting(this.id, auxSendDb, auxReturnDb);
     this.native.setStereoWidth(this.id, stereoWidth);

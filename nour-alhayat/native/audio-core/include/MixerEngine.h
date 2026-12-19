@@ -58,6 +58,9 @@ class MixerEngine final {
   [[nodiscard]] float lastPeak() const noexcept { return lastPeak_; }
   [[nodiscard]] float lastRms() const noexcept { return lastRms_; }
   [[nodiscard]] const std::vector<float>& spectrum() const noexcept { return spectrum_; }
+  [[nodiscard]] float stereoCorrelation() const noexcept { return stereoCorrelation_; }
+  [[nodiscard]] bool clipping() const noexcept { return clipping_; }
+  [[nodiscard]] const std::vector<float>& spectrogram() const noexcept { return spectrogram_; }
   void process(juce::AudioBuffer<float>& buffer) noexcept;
 
  private:
@@ -86,6 +89,10 @@ class MixerEngine final {
   std::vector<float> fftData_;
   std::vector<float> spectrum_;
   int fftWritePos_ = 0;
+  float stereoCorrelation_ = 1.0f;
+  bool clipping_ = false;
+  std::vector<float> spectrogram_;
+  int spectrogramFrame_ = 0;
 };
 
 }  // namespace nour::audio

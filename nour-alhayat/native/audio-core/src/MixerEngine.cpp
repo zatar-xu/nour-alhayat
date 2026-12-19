@@ -35,6 +35,7 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
   fftData_.assign(4096, 0.0f);
   spectrum_.assign(1024, 0.0f);
+  spectrogram_.assign(64 * 128, 0.0f);
   limiter_.setThreshold(parameters_.limiterCeilingDb);
   limiter_.setRelease(parameters_.limiterReleaseMs);
   for (auto& filter : filters_) filter.prepare(spec);
@@ -56,6 +57,10 @@ void MixerEngine::reset() noexcept {
   std::fill(fftData_.begin(), fftData_.end(), 0.0f);
   std::fill(spectrum_.begin(), spectrum_.end(), 0.0f);
   fftWritePos_ = 0;
+  stereoCorrelation_ = 1.0f;
+  clipping_ = false;
+  std::fill(spectrogram_.begin(), spectrogram_.end(), 0.0f);
+  spectrogramFrame_ = 0;
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -202,6 +207,18 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   }
   lastPeak_ = peak;
   lastRms_ = meterSamples > 0.0 ? static_cast<float>(std::sqrt(squareSum / meterSamples)) : 0.0f;
+  clipping_ = peak >= 0.999f;
+  if (numChannels >= 2) {
+    double ll = 0.0, rr = 0.0, lr = 0.0;
+    const auto* left = buffer.getReadPointer(0);
+    const auto* right = buffer.getReadPointer(1);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      ll += static_cast<double>(left[sample]) * left[sample];
+      rr += static_cast<double>(right[sample]) * right[sample];
+      lr += static_cast<double>(left[sample]) * right[sample];
+    }
+    stereoCorrelation_ = (ll > 0.0 && rr > 0.0) ? static_cast<float>(lr / std::sqrt(ll * rr)) : 1.0f;
+  }
 
   // The FFT buffer is allocated during prepare; this callback only writes fixed-size data.
   for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
@@ -213,6 +230,9 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       fft_.performFrequencyOnlyForwardTransform(fftData_.data());
       for (std::size_t bin = 0; bin < spectrum_.size(); ++bin)
         spectrum_[bin] = fftData_[bin] / 2048.0f;
+      const auto frameOffset = static_cast<std::size_t>(spectrogramFrame_) * 128;
+      std::copy_n(spectrum_.begin(), 128, spectrogram_.begin() + frameOffset);
+      spectrogramFrame_ = (spectrogramFrame_ + 1) % 64;
       fftWritePos_ = 0;
       std::fill(fftData_.begin() + 2048, fftData_.end(), 0.0f);
     }

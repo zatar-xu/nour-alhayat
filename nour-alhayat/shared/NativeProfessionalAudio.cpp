@@ -160,6 +160,38 @@ std::string NativeProfessionalAudio::getSpectrum(jsi::Runtime&, double sessionId
   return result;
 }
 
+std::string NativeProfessionalAudio::getMasteringMetrics(jsi::Runtime&, double sessionId) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  const auto toDb = [](float value) { return value > 0.000001f ? 20.0f * std::log10(value) : -120.0f; };
+  return "{\"rmsDb\":" + std::to_string(toDb(engine->lastRms())) +
+      ",\"samplePeakDb\":" + std::to_string(toDb(engine->lastPeak())) +
+      ",\"clipping\":" + std::string(engine->clipping() ? "true" : "false") +
+      ",\"stereoCorrelation\":" + std::to_string(engine->stereoCorrelation()) + "}";
+}
+
+std::string NativeProfessionalAudio::getSpectrogram(jsi::Runtime&, double sessionId, double frames) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  const auto count = std::clamp(static_cast<int>(frames), 1, 64);
+  const auto& data = engine->spectrogram();
+  std::string result = "[";
+  for (int frame = 0; frame < count; ++frame) {
+    if (frame != 0) result += ',';
+    result += '[';
+    const auto offset = static_cast<std::size_t>(frame) * 128;
+    for (int bin = 0; bin < 128; ++bin) {
+      if (bin != 0) result += ',';
+      result += std::to_string(data[offset + static_cast<std::size_t>(bin)]);
+    }
+    result += ']';
+  }
+  result += ']';
+  return result;
+}
+
 void NativeProfessionalAudio::disposeSession(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   if (!std::isfinite(sessionId)) return;
