@@ -29,5 +29,10 @@ export class ProfessionalMixerSession {
     try { return JSON.parse(this.native.getSpectrum(this.id, bins)) as number[]; } catch { return []; }
   }
 
+  setRouting(auxSendDb: number, auxReturnDb: number, stereoWidth: number): void {
+    this.native.setBusRouting(this.id, auxSendDb, auxReturnDb);
+    this.native.setStereoWidth(this.id, stereoWidth);
+  }
+
   dispose(): void { try { this.native.disposeSession(this.id); } catch {} }
 }
