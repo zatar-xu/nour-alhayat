@@ -229,9 +229,18 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
   const cached = whisperCache.get(videoId);
   if (cached) return res.json(cached);
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-whisper-'));
-  const audioPath = path.join(directory, 'audio.%(ext)s');
+  const audioPath = path.join(directory, 'audio.mp3');
+  const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
   try {
-    await execFileAsync('python3', [ytdlpRunner, '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '5', '--output', audioPath, `https://www.youtube.com/watch?v=${videoId}`], { maxBuffer: 1024 * 1024, timeout: 300000 });
+    // Use the same resolver that already powers the working audio stream.
+    // This avoids depending on a Chrome profile inside the Railway container.
+    try {
+      const mediaUrl = await getMediaUrl({ url: videoUrl, type: 'audio' });
+      await execFileAsync('ffmpeg', ['-y', '-i', mediaUrl, '-vn', '-codec:a', 'libmp3lame', '-q:a', '5', audioPath], { maxBuffer: 1024 * 1024, timeout: 300000 });
+    } catch (streamError) {
+      console.warn('Whisper stream conversion failed; trying yt-dlp download:', streamError.message);
+      await execFileAsync('python3', [ytdlpRunner, '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '5', '--output', path.join(directory, 'audio.%(ext)s'), videoUrl], { maxBuffer: 1024 * 1024, timeout: 300000 });
+    }
     const files = await fs.promises.readdir(directory);
     const audioFile = files.find((file) => /\.(mp3|m4a|wav|webm)$/.test(file));
     if (!audioFile) return res.status(502).json({ error: 'تعذر تجهيز الصوت للتحويل إلى نص' });
