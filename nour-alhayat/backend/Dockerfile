@@ -16,7 +16,7 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 
-RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix
+RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2"
 RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil-ytdlp-pot-provider \
   && cd /opt/bgutil-ytdlp-pot-provider/server \
   && npm ci --ignore-scripts --no-audit --no-fund \
@@ -26,6 +26,7 @@ COPY index.js .
 COPY last-fallback.js .
 COPY pytubefix_fallback.py .
 COPY yt_dlp_runner.py .
+COPY transcribe_whisper.py .
 COPY entrypoint.sh .
 RUN chmod +x entrypoint.sh
 COPY .env.example .

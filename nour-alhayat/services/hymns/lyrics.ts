@@ -105,12 +105,12 @@ async function fetchYoutubeCaptions(videoId: string): Promise<HymnLyrics | null>
   return body.lines?.length ? { ...body, source: 'youtube', synced: true } : null;
 }
 
-async function fetchAi(title: string, artist: string, hints: string): Promise<HymnLyrics | null> {
+async function fetchLocalWhisper(videoId: string): Promise<HymnLyrics | null> {
   if (!BACKEND) return null;
-  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, artist, hints: hints.slice(0, 3000) }) }, 45000).catch(() => null);
+  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics/transcribe?videoId=${encodeURIComponent(videoId)}`, undefined, 10 * 60 * 1000).catch(() => null);
   if (!response?.ok) return null;
-  const body = await response.json() as { plainLyrics?: string };
-  return body.plainLyrics ? plainLyrics('ai', body.plainLyrics) : null;
+  const body = await response.json() as HymnLyrics;
+  return body.lines?.length ? { ...body, source: 'whisper' } : null;
 }
 
 function score(candidate: Candidate): number {
@@ -137,8 +137,8 @@ export async function getHymnLyrics(input: { videoId: string; title: string; art
   const candidates = results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
   if (!candidates.length || score(candidates.sort((a, b) => score(b) - score(a))[0]) < 100) {
     const hint = candidates[0]?.lyrics.plainLyrics || candidates[0]?.lyrics.lines.map((line) => line.text).join('\n') || '';
-    const ai = await fetchAi(title, artist, hint);
-    if (ai) candidates.push({ lyrics: ai, priority: 20 });
+    const whisper = await fetchLocalWhisper(input.videoId);
+    if (whisper) candidates.push({ lyrics: whisper, priority: 75 });
   }
   const best = candidates.sort((a, b) => score(b) - score(a))[0]?.lyrics ?? null;
   if (best) await AsyncStorage.setItem(cacheKey, JSON.stringify(best));

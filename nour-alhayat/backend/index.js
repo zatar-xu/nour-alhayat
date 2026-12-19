@@ -26,6 +26,8 @@ function validateRequest(req, res) {
 
 const execFileAsync = promisify(execFile);
 const ytdlpRunner = path.join(__dirname, 'yt_dlp_runner.py');
+const whisperRunner = path.join(__dirname, 'transcribe_whisper.py');
+const whisperCache = new Map();
 const MEDIA_URL_CACHE_TTL_MS = Number(process.env.MEDIA_URL_CACHE_TTL_MS || 4 * 60 * 1000);
 const mediaUrlCache = new Map();
 const mediaUrlInFlight = new Map();
@@ -219,6 +221,29 @@ app.get('/api/lyrics', async (req, res) => {
   } finally {
     await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => undefined);
   }
+});
+
+app.get('/api/lyrics/transcribe', async (req, res) => {
+  const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
+  if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
+  const cached = whisperCache.get(videoId);
+  if (cached) return res.json(cached);
+  const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-whisper-'));
+  const audioPath = path.join(directory, 'audio.%(ext)s');
+  try {
+    await execFileAsync('python3', [ytdlpRunner, '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '5', '--output', audioPath, `https://www.youtube.com/watch?v=${videoId}`], { maxBuffer: 1024 * 1024, timeout: 300000 });
+    const files = await fs.promises.readdir(directory);
+    const audioFile = files.find((file) => /\.(mp3|m4a|wav|webm)$/.test(file));
+    if (!audioFile) return res.status(502).json({ error: 'تعذر تجهيز الصوت للتحويل إلى نص' });
+    const { stdout } = await execFileAsync('python3', [whisperRunner, path.join(directory, audioFile)], { maxBuffer: 4 * 1024 * 1024, timeout: 600000 });
+    const result = JSON.parse(stdout.trim());
+    if (!result.lines?.length) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
+    whisperCache.set(videoId, result);
+    res.json(result);
+  } catch (error) {
+    console.error('Local Whisper error:', error);
+    res.status(502).json({ error: error instanceof Error ? error.message : 'تعذر تشغيل Whisper المحلي' });
+  } finally { await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => undefined); }
 });
 
 app.post('/api/lyrics/ai', express.json({ limit: '32kb' }), async (req, res) => {

@@ -12,7 +12,7 @@ export type LyricLine = {
 };
 
 export type HymnLyrics = {
-  source: 'cache' | 'lrclib' | 'lyrics.ovh' | 'youtube' | 'ai';
+  source: 'cache' | 'lrclib' | 'lyrics.ovh' | 'youtube' | 'whisper' | 'ai';
   synced: boolean;
   wordSynced: boolean;
   instrumental: boolean;
