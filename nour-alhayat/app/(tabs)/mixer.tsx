@@ -11,6 +11,7 @@ import { getLibrary } from '@/services/storage/hymnsLibrary';
 import { loadDeck, pauseRemix, playRemix, setCrossfader, setDeckFx, setDeckVolume, stopRemix } from '@/services/hymns/remixEngine';
 import { exportRemix } from '@/services/hymns/remixExport';
 import { applyMixerState, getDefaultMixerState, getMixerMeter, getMixerState, startMixer, stopMixer, type MixerMeter, type MixerState } from '@/services/mixer/engine';
+import { loadPersistedMixerState, savePersistedMixerState } from '@/services/mixer/persistence';
 import type { DownloadedHymn } from '@/types/hymn';
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
@@ -70,6 +71,7 @@ export default function MixerScreen() {
       if (savedScenes) { try { setScenes(JSON.parse(savedScenes) as Record<string, { volume: number; speed: number }>); } catch {} }
     });
     void getLibrary().then((items) => setLibrary(items.filter((item) => item.type === 'audio')));
+    void loadPersistedMixerState(getDefaultMixerState()).then((saved) => { applyMixerState(saved); setLiveMixer(saved); });
     const timer = setInterval(() => {
       try {
         setPlaying(TrackPlayer.isPlaying());
@@ -83,6 +85,11 @@ export default function MixerScreen() {
     }, 250);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void savePersistedMixerState(liveMixer); }, 180);
+    return () => clearTimeout(timer);
+  }, [liveMixer]);
 
   const patchLiveMixer = (patch: Partial<MixerState>) => setLiveMixer(applyMixerState(patch));
   const armLiveMixer = async () => { try { await startMixer(); setLiveMixer(getMixerState()); setLiveMeter(getMixerMeter()); } catch (error) { Alert.alert('تعذر تشغيل الميكسر', error instanceof Error ? error.message : 'تعذر الوصول إلى مدخل الصوت'); } };
