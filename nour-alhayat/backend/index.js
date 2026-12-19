@@ -8,7 +8,7 @@ const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const { resolveLastFallback } = require('./last-fallback');
 let ytdlCore = null;
-try { ytdlCore = require('@distube/ytdl-core'); } catch { /* optional fast resolver */ }
+try { const ytdlModule = require('@distube/ytdl-core'); ytdlCore = ytdlModule.default || ytdlModule; } catch { /* optional fast resolver */ }
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
