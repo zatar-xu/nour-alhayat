@@ -111,7 +111,9 @@ export default function HymnPlayer() {
         setNavigationItems(navigation?.items ?? []);
         const nextItem = navigation?.items?.find((item) => item.videoId !== videoId);
         if (nextItem) {
-          void getHymnStreamUrl(nextItem.videoId).then((url) => TrackPlayer.preload({ mediaId: nextItem.videoId, url, title: nextItem.title, artist: 'MyBible' })).catch(() => undefined);
+          void getHymnStreamUrl(nextItem.videoId)
+            .then(() => TrackPlayer.preload({ mediaId: nextItem.videoId, url: getHymnProxyStreamUrl(nextItem.videoId, 'audio'), title: nextItem.title, artist: 'MyBible' }))
+            .catch(() => undefined);
         }
       }
       const [hasVideoFile, hasAudioFile, savedPosition, savedVisualMode] = await Promise.all([isHymnDownloaded(videoId, 'video'), isHymnDownloaded(videoId, 'audio'), AsyncStorage.getItem(`${POSITION_PREFIX}${videoId}`), AsyncStorage.getItem(`${VISUAL_MODE_PREFIX}${videoId}`)]);
@@ -138,8 +140,11 @@ export default function HymnPlayer() {
       if (!hasAudioFile) {
         setStreamError(null);
         try {
-          const resolvedUri = await getHymnStreamUrl(videoId);
-          if (active) setSourceUri(resolvedUri);
+          // Resolve first to warm the backend cache, then play through the
+          // byte-range proxy. This avoids handing Android a short-lived
+          // googlevideo WebM URL that some Media3 decoders reject.
+          await getHymnStreamUrl(videoId);
+          if (active) setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
         } catch {
           if (active) setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
         }
