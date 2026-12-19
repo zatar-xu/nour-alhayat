@@ -1,0 +1,19 @@
+// TypeScript fallback. Metro resolves nativeEngine.native.ts or nativeEngine.web.ts
+// on platform builds before this platform-neutral module.
+export interface ProfessionalAudioNative {
+  getEngineVersion(): string;
+  createSession(sampleRate: number, blockSize: number, channels: number): number;
+  setCoreParameters(sessionId: number, inputGainDb: number, outputGainDb: number, pan: number, limiterCeilingDb: number, limiterReleaseMs: number, bypass: boolean): void;
+  setEqBand(sessionId: number, bandIndex: number, frequencyHz: number, gainDb: number, q: number, enabled: boolean): void;
+  setDynamics(sessionId: number, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number): void;
+  setDelay(sessionId: number, timeMs: number, feedback: number, mix: number): void;
+  setStereoWidth(sessionId: number, width: number): void;
+  setBusRouting(sessionId: number, auxSendDb: number, auxReturnDb: number): void;
+  setReverb(sessionId: number, roomSize: number, damping: number, wet: number, dry: number, width: number): void;
+  setChorus(sessionId: number, rateHz: number, depth: number, mix: number): void;
+  getMeters(sessionId: number): string;
+  getSpectrum(sessionId: number, bins: number): string;
+  disposeSession(sessionId: number): void;
+}
+
+export const professionalAudioEngine: ProfessionalAudioNative | null = null;

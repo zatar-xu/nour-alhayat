@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, Alert, Modal, PanResponder, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { loadDeck, pauseRemix, playRemix, setCrossfader, setDeckEffect, setDeckF
 import { exportRemix } from '@/services/hymns/remixExport';
 import { applyMixerState, getDefaultMixerState, getMixerMeter, getMixerState, startMixer, stopMixer, type MixerMeter, type MixerState } from '@/services/mixer/engine';
 import { loadPersistedMixerState, savePersistedMixerState } from '@/services/mixer/persistence';
+import { ProfessionalMixerSession } from '@/services/mixer/professionalEngine';
 import type { DownloadedHymn } from '@/types/hymn';
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
@@ -59,9 +60,12 @@ export default function MixerScreen() {
   const [scenes, setScenes] = useState<Record<string, { volume: number; speed: number }>>({});
   const [liveMixer, setLiveMixer] = useState<MixerState>(getDefaultMixerState());
   const [liveMeter, setLiveMeter] = useState<MixerMeter>(getMixerMeter());
+  const professionalSession = useRef<ProfessionalMixerSession | null>(null);
+  const lastProfessionalSignature = useRef('');
   const compact = width < 520;
 
   useEffect(() => {
+    professionalSession.current = ProfessionalMixerSession.create();
     try { TrackPlayer.setupPlayer({}); } catch { /* setup is idempotent in native builds */ }
     void Promise.all([AsyncStorage.getItem(VOLUME_KEY), AsyncStorage.getItem(SPEED_KEY), AsyncStorage.getItem(SCENES_KEY)]).then(([savedVolume, savedSpeed, savedScenes]) => {
       const nextVolume = savedVolume ? clamp(Number(savedVolume)) : 0.85;
@@ -83,8 +87,15 @@ export default function MixerScreen() {
         setLiveMixer(getMixerState());
       } catch { /* player may not have a track yet */ }
     }, 250);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); professionalSession.current?.dispose(); professionalSession.current = null; };
   }, []);
+
+  useEffect(() => {
+    const signature = JSON.stringify([liveMixer.master, liveMixer.echo, liveMixer.delay, liveMixer.bass, liveMixer.mid, liveMixer.treble, fx.reverb, fx.compressor, fx.eq]);
+    if (signature === lastProfessionalSignature.current) return;
+    lastProfessionalSignature.current = signature;
+    professionalSession.current?.apply(liveMixer, fx);
+  }, [liveMixer, fx]);
 
   useEffect(() => {
     const timer = setTimeout(() => { void savePersistedMixerState(liveMixer); }, 180);

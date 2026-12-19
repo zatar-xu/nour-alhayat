@@ -1,0 +1,33 @@
+import { professionalAudioEngine } from './nativeEngine';
+
+type NativeEngine = NonNullable<typeof professionalAudioEngine>;
+
+export class ProfessionalMixerSession {
+  private constructor(private readonly native: NativeEngine, readonly id: number) {}
+
+  static create(): ProfessionalMixerSession | null {
+    if (!professionalAudioEngine) return null;
+    try {
+      const id = professionalAudioEngine.createSession(48000, 512, 2);
+      return new ProfessionalMixerSession(professionalAudioEngine, id);
+    } catch { return null; }
+  }
+
+  apply(state: {master: number; bass: number; mid: number; treble: number; echo: number; delay: number}, fx: {reverb: number; compressor: number; eq: number[]}): void {
+    this.native.setCoreParameters(this.id, 0, 20 * Math.log10(Math.max(0.001, state.master)), 0,
+      -1, 100, false);
+    this.native.setDynamics(this.id, -36 + fx.compressor * 30, 1 + fx.compressor * 7, 5, 120);
+    this.native.setDelay(this.id, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5);
+    this.native.setBusRouting(this.id, -60 + fx.reverb * 60, 0);
+    this.native.setReverb(this.id, 0.3 + fx.reverb * 0.7, 0.5, fx.reverb, 1 - fx.reverb, 1);
+    this.native.setStereoWidth(this.id, 1);
+    const frequencies = [100, 500, 2000, 8000];
+    fx.eq.forEach((gain, index) => this.native.setEqBand(this.id, index, frequencies[index] ?? 1000, gain, 0.707, gain !== 0));
+  }
+
+  spectrum(bins = 32): number[] {
+    try { return JSON.parse(this.native.getSpectrum(this.id, bins)) as number[]; } catch { return []; }
+  }
+
+  dispose(): void { try { this.native.disposeSession(this.id); } catch {} }
+}
