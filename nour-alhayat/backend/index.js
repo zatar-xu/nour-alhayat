@@ -35,7 +35,7 @@ const mediaUrlInFlight = new Map();
 function formatFor(type) {
   return type === 'audio'
     ? 'bestaudio[ext=m4a]/bestaudio/best'
-    : 'bestvideo[ext=mp4]/bestvideo/best';
+    : 'best[ext=mp4]/bestvideo[ext=mp4]/bestvideo/best';
 }
 
 async function getMediaUrl(input) {

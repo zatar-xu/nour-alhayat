@@ -18,10 +18,15 @@ function pickFormat(formats, type) {
   return candidates
     .filter((format) => {
       const mime = format.mime_type || format.mimeType || '';
-      return mime.startsWith('video/') && (format.has_audio || format.hasAudio);
+      return mime.startsWith('video/');
     })
-    .sort((a, b) => (b.height || 0) - (a.height || 0))[0]
-    ;
+    .sort((a, b) => {
+      // Prefer muxed MP4 when available; proxyMuxedVideo adds audio to
+      // video-only streams with ffmpeg.
+      const muxedA = (a.has_audio || a.hasAudio) ? 1 : 0;
+      const muxedB = (b.has_audio || b.hasAudio) ? 1 : 0;
+      return muxedB - muxedA || (b.height || 0) - (a.height || 0);
+    })[0];
 }
 
 async function youtubeJsResolve(url, type) {
