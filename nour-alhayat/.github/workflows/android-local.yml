@@ -1,0 +1,36 @@
+name: Android APK (Local Gradle)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-android-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify Expo config
+        run: npx expo config --json >/tmp/expo-config.json
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyBible-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
