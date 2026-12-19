@@ -32,6 +32,8 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   delayLine_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
   reverb_.prepare(spec);
   chorus_.prepare(spec);
+  fftData_.assign(4096, 0.0f);
+  spectrum_.assign(1024, 0.0f);
   limiter_.setThreshold(parameters_.limiterCeilingDb);
   limiter_.setRelease(parameters_.limiterReleaseMs);
   for (auto& filter : filters_) filter.prepare(spec);
@@ -49,6 +51,9 @@ void MixerEngine::reset() noexcept {
   chorus_.reset();
   lastPeak_ = 0.0f;
   lastRms_ = 0.0f;
+  std::fill(fftData_.begin(), fftData_.end(), 0.0f);
+  std::fill(spectrum_.begin(), spectrum_.end(), 0.0f);
+  fftWritePos_ = 0;
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -178,6 +183,21 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   }
   lastPeak_ = peak;
   lastRms_ = meterSamples > 0.0 ? static_cast<float>(std::sqrt(squareSum / meterSamples)) : 0.0f;
+
+  // The FFT buffer is allocated during prepare; this callback only writes fixed-size data.
+  for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+    float mono = 0.0f;
+    for (int channel = 0; channel < numChannels; ++channel) mono += buffer.getSample(channel, sample);
+    fftData_[static_cast<std::size_t>(fftWritePos_++)] = mono / static_cast<float>(numChannels);
+    if (fftWritePos_ == 2048) {
+      fftWindow_.multiplyWithWindowingTable(fftData_.data(), 2048);
+      fft_.performFrequencyOnlyForwardTransform(fftData_.data());
+      for (std::size_t bin = 0; bin < spectrum_.size(); ++bin)
+        spectrum_[bin] = fftData_[bin] / 2048.0f;
+      fftWritePos_ = 0;
+      std::fill(fftData_.begin() + 2048, fftData_.end(), 0.0f);
+    }
+  }
 }
 
 }  // namespace nour::audio

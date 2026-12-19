@@ -49,6 +49,7 @@ export interface Spec extends TurboModule {
     mix: number,
   ) => void;
   readonly getMeters: (sessionId: number) => string;
+  readonly getSpectrum: (sessionId: number, bins: number) => string;
   readonly disposeSession: (sessionId: number) => void;
 }
 

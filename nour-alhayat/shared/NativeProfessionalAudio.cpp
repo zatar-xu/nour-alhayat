@@ -134,6 +134,21 @@ std::string NativeProfessionalAudio::getMeters(jsi::Runtime&, double sessionId) 
       ",\"rms\":" + std::to_string(engine->lastRms()) + "}";
 }
 
+std::string NativeProfessionalAudio::getSpectrum(jsi::Runtime&, double sessionId, double bins) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  const auto count = std::clamp(static_cast<int>(bins), 1, 128);
+  const auto& spectrum = engine->spectrum();
+  std::string result = "[";
+  for (int i = 0; i < count; ++i) {
+    if (i != 0) result += ',';
+    result += std::to_string(spectrum[static_cast<std::size_t>(i)]);
+  }
+  result += ']';
+  return result;
+}
+
 void NativeProfessionalAudio::disposeSession(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   if (!std::isfinite(sessionId)) return;

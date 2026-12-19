@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <vector>
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -54,6 +55,7 @@ class MixerEngine final {
   [[nodiscard]] MixerParameters parameters() const noexcept { return parameters_; }
   [[nodiscard]] float lastPeak() const noexcept { return lastPeak_; }
   [[nodiscard]] float lastRms() const noexcept { return lastRms_; }
+  [[nodiscard]] const std::vector<float>& spectrum() const noexcept { return spectrum_; }
   void process(juce::AudioBuffer<float>& buffer) noexcept;
 
  private:
@@ -76,6 +78,11 @@ class MixerEngine final {
   juce::dsp::Chorus<float> chorus_;
   float lastPeak_ = 0.0f;
   float lastRms_ = 0.0f;
+  juce::dsp::FFT fft_{11};
+  juce::dsp::WindowingFunction<float> fftWindow_{2048, juce::dsp::WindowingFunction<float>::hann};
+  std::vector<float> fftData_;
+  std::vector<float> spectrum_;
+  int fftWritePos_ = 0;
 };
 
 }  // namespace nour::audio

@@ -29,6 +29,7 @@ class NativeProfessionalAudio final
                  double wet, double dry, double width);
   void setChorus(jsi::Runtime& rt, double sessionId, double rateHz, double depth, double mix);
   std::string getMeters(jsi::Runtime& rt, double sessionId);
+  std::string getSpectrum(jsi::Runtime& rt, double sessionId, double bins);
   void disposeSession(jsi::Runtime& rt, double sessionId);
 
  private:
