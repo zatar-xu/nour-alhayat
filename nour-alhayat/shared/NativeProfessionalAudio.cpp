@@ -192,6 +192,17 @@ std::string NativeProfessionalAudio::getSpectrogram(jsi::Runtime&, double sessio
   return result;
 }
 
+std::string NativeProfessionalAudio::renderFile(jsi::Runtime&, double sessionId,
+                                                std::string inputPath, std::string outputPath) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  std::string error;
+  if (!nour::audio::renderFile(inputPath, outputPath, 48000.0, engine->parameters(), error))
+    throw std::runtime_error(error);
+  return outputPath;
+}
+
 void NativeProfessionalAudio::disposeSession(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   if (!std::isfinite(sessionId)) return;

@@ -37,6 +37,10 @@ export class ProfessionalMixerSession {
     try { return JSON.parse(this.native.getSpectrogram(this.id, frames)) as number[][]; } catch { return []; }
   }
 
+  renderFile(inputPath: string, outputPath: string): string | null {
+    try { return this.native.renderFile(this.id, inputPath, outputPath); } catch { return null; }
+  }
+
   setRouting(auxSendDb: number, auxReturnDb: number, stereoWidth: number): void {
     this.native.setBusRouting(this.id, auxSendDb, auxReturnDb);
     this.native.setStereoWidth(this.id, stereoWidth);

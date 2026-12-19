@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include "../native/audio-core/include/MixerEngine.h"
+#include "../native/audio-core/include/OfflineRenderer.h"
 
 namespace facebook::react {
 
@@ -33,6 +34,7 @@ class NativeProfessionalAudio final
   std::string getSpectrum(jsi::Runtime& rt, double sessionId, double bins);
   std::string getMasteringMetrics(jsi::Runtime& rt, double sessionId);
   std::string getSpectrogram(jsi::Runtime& rt, double sessionId, double frames);
+  std::string renderFile(jsi::Runtime& rt, double sessionId, std::string inputPath, std::string outputPath);
   void disposeSession(jsi::Runtime& rt, double sessionId);
 
  private:

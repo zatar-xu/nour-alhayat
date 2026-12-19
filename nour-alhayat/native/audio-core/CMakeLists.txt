@@ -14,11 +14,13 @@ add_subdirectory("${JUCE_DIR}" "${CMAKE_BINARY_DIR}/JUCE")
 
 add_library(nour_audio_core STATIC
   src/MixerEngine.cpp
+  src/OfflineRenderer.cpp
 )
 target_include_directories(nour_audio_core PUBLIC include)
 target_link_libraries(nour_audio_core PUBLIC
   juce::juce_dsp
   juce::juce_audio_basics
+  juce::juce_audio_formats
   juce::juce_core
 )
 target_compile_definitions(nour_audio_core PUBLIC
@@ -32,4 +34,7 @@ if(NOUR_AUDIO_CORE_TESTS)
   add_executable(nour_audio_core_tests tests/MixerEngineTests.cpp)
   target_link_libraries(nour_audio_core_tests PRIVATE nour_audio_core)
   add_test(NAME nour_audio_core_tests COMMAND nour_audio_core_tests)
+  add_executable(nour_offline_renderer_tests tests/OfflineRendererTests.cpp)
+  target_link_libraries(nour_offline_renderer_tests PRIVATE nour_audio_core)
+  add_test(NAME nour_offline_renderer_tests COMMAND nour_offline_renderer_tests)
 endif()
