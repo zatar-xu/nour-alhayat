@@ -23,6 +23,7 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
     audio_format = None
     audio_quality = None
     passthrough_url = None
+    subtitle_mode = False
     for index, arg in enumerate(argv):
         if arg in {"--output", "-o"} and index + 1 < len(argv):
             output = argv[index + 1]
@@ -36,6 +37,8 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
             audio_format = argv[index + 1]
         elif arg == "--audio-quality" and index + 1 < len(argv):
             audio_quality = argv[index + 1]
+        elif arg in {"--write-subs", "--write-auto-subs", "--sub-langs", "--sub-format"}:
+            subtitle_mode = True
         elif arg.startswith("http"):
             passthrough_url = arg
 
@@ -81,6 +84,14 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
         opts.update({"extractaudio": True, "audioformat": audio_format or "mp3", "audioquality": audio_quality or "0"})
     if get_url:
         opts["skip_download"] = True
+    if subtitle_mode:
+        opts.update({
+            "skip_download": True,
+            "writesubtitles": "--write-subs" in argv,
+            "writeautomaticsub": "--write-auto-subs" in argv,
+            "subtitleslangs": next((argv[i + 1].split(',') for i, item in enumerate(argv[:-1]) if item == "--sub-langs"), ["ar.*", "ar", "en.*", "en"]),
+            "subtitlesformat": next((argv[i + 1] for i, item in enumerate(argv[:-1]) if item == "--sub-format"), "vtt"),
+        })
     return opts, passthrough_url, get_url
 
 

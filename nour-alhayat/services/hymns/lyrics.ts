@@ -1,23 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HymnLyrics, LyricLine, LyricWord } from '@/types/lyrics';
 
-const API = 'https://lrclib.net/api';
-const CACHE_PREFIX = '@nour/hymns/lyrics-v1:';
+const LRCLIB_API = 'https://lrclib.net/api';
+const LYRICS_API = 'https://api.lyrics.ovh/v1';
+const BACKEND = (process.env.EXPO_PUBLIC_HYMNS_API_URL || '').replace(/\/$/, '');
+const CACHE_PREFIX = '@nour/hymns/lyrics-v2:';
 
-type LrclibRecord = {
-  instrumental?: boolean;
-  hasWordSync?: boolean;
-  plainLyrics?: string | null;
-  syncedLyrics?: string | null;
-  lyricsfile?: string | null;
-};
+type LrclibRecord = { instrumental?: boolean; hasWordSync?: boolean; plainLyrics?: string | null; syncedLyrics?: string | null; lyricsfile?: string | null };
+type PlainRecord = { lyrics?: string };
 
-type LyricsOvhRecord = { lyrics?: string };
+type Candidate = { lyrics: HymnLyrics; priority: number };
 
 function unquote(value: string): string {
   const trimmed = value.trim();
-  if ((trimmed.startsWith("'") && trimmed.endsWith("'")) || (trimmed.startsWith('"') && trimmed.endsWith('"'))) return trimmed.slice(1, -1);
-  return trimmed;
+  return (trimmed.startsWith("'") && trimmed.endsWith("'")) || (trimmed.startsWith('"') && trimmed.endsWith('"')) ? trimmed.slice(1, -1) : trimmed;
 }
 
 function numberFrom(value: string | undefined): number | null {
@@ -36,83 +32,115 @@ function parseLyricsfile(raw: string): LyricLine[] {
     if (!textMatch || start === null) continue;
     const words: LyricWord[] = [];
     const wordsPart = block.split(/\n\s{8}words:\s*\n/)[1] ?? '';
-    const wordBlocks = wordsPart.split(/\n(?=\s{10}-\s+text:)/).filter((word) => /^\s{10}-\s+text:/.test(word));
-    for (const wordBlock of wordBlocks) {
-      const wordText = wordBlock.match(/^\s{10}-\s+text:\s*(.*)$/m)?.[1];
+    for (const wordBlock of wordsPart.split(/\n(?=\s{10}-\s+text:)/).filter((word) => /^\s{10}-\s+text:/.test(word))) {
+      const text = wordBlock.match(/^\s{10}-\s+text:\s*(.*)$/m)?.[1];
       const wordStart = numberFrom(wordBlock.match(/^\s{12}start_ms:\s*([\d.]+)/m)?.[1]);
       const wordEnd = numberFrom(wordBlock.match(/^\s{12}end_ms:\s*([\d.]+)/m)?.[1]);
-      if (wordText !== undefined && wordStart !== null && wordEnd !== null) words.push({ text: unquote(wordText), startMs: wordStart, endMs: wordEnd });
+      if (text !== undefined && wordStart !== null && wordEnd !== null) words.push({ text: unquote(text), startMs: wordStart, endMs: wordEnd });
     }
-    lines.push({ text: unquote(textMatch[1]), startMs: start, endMs: end ?? start, words: words.length ? words : undefined });
+    lines.push({ text: unquote(textMatch[1]), startMs: start, endMs: end ?? start + 5000, words: words.length ? words : undefined });
   }
   return lines.sort((a, b) => a.startMs - b.startMs);
 }
 
 function parseLrc(raw: string): LyricLine[] {
-  const entries: { text: string; startMs: number; words?: LyricWord[] }[] = [];
+  const entries: LyricLine[] = [];
   for (const row of raw.split(/\r?\n/)) {
     const match = row.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
     if (!match) continue;
     const startMs = (Number(match[1]) * 60 + Number(match[2])) * 1000;
     const wordMatches = [...match[3].matchAll(/<(?:(\d+):)?(\d+(?:\.\d+)?)>([^<]*)/g)];
-    if (wordMatches.length) {
-      const words: LyricWord[] = wordMatches.map((word, index) => {
-        const wordStart = ((Number(word[1] ?? 0) * 60) + Number(word[2])) * 1000;
-        const next = wordMatches[index + 1];
-        const wordEnd = next ? ((Number(next[1] ?? 0) * 60) + Number(next[2])) * 1000 : wordStart + 800;
-        return { text: word[3], startMs: wordStart, endMs: wordEnd };
-      }).filter((word) => word.text.trim());
-      entries.push({ text: words.map((word) => word.text).join(' ').trim(), startMs });
-      entries[entries.length - 1].words = words;
-    } else {
-      entries.push({ text: match[3].trim(), startMs });
-    }
+    const words = wordMatches.map((word, index) => {
+      const wordStart = ((Number(word[1] ?? 0) * 60) + Number(word[2])) * 1000;
+      const next = wordMatches[index + 1];
+      const wordEnd = next ? ((Number(next[1] ?? 0) * 60) + Number(next[2])) * 1000 : wordStart + 800;
+      return { text: word[3].trim(), startMs: wordStart, endMs: wordEnd };
+    }).filter((word) => word.text);
+    const text = (words.length ? words.map((word) => word.text).join(' ') : match[3]).trim();
+    if (text) entries.push({ text, startMs, endMs: startMs + 5000, words: words.length ? words : undefined });
   }
-  return entries.filter((entry) => entry.text).map((entry, index) => ({ ...entry, endMs: entries[index + 1]?.startMs ?? entry.startMs + 5000 }));
+  return entries.map((line, index) => ({ ...line, endMs: entries[index + 1]?.startMs ?? line.endMs }));
 }
 
-function normalizeRecord(record: LrclibRecord, source: HymnLyrics['source']): HymnLyrics {
+function normalizeRecord(record: LrclibRecord, source: 'lrclib'): HymnLyrics {
   const fileLines = record.lyricsfile ? parseLyricsfile(record.lyricsfile) : [];
   const lines = fileLines.length ? fileLines : parseLrc(record.syncedLyrics ?? '');
-  const wordSynced = Boolean(record.hasWordSync && fileLines.some((line) => line.words?.length));
-  return { source, synced: lines.length > 0, wordSynced, instrumental: Boolean(record.instrumental), lines, plainLyrics: record.plainLyrics ?? undefined };
+  return { source, synced: lines.length > 0, wordSynced: Boolean(record.hasWordSync && fileLines.some((line) => line.words?.length)), instrumental: Boolean(record.instrumental), lines, plainLyrics: record.plainLyrics?.trim() || lines.map((line) => line.text).join('\n') || undefined };
 }
 
-async function fetchJson(url: string): Promise<LrclibRecord | null> {
-  const response = await fetch(url);
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`lyrics request failed: ${response.status}`);
-  return response.json() as Promise<LrclibRecord>;
+function plainLyrics(source: 'lyrics.ovh' | 'ai', text: string): HymnLyrics | null {
+  const value = text.trim();
+  return value.length > 20 ? { source, synced: false, wordSynced: false, instrumental: false, lines: [], plainLyrics: value } : null;
 }
 
-async function fetchSearch(url: string): Promise<LrclibRecord | null> {
-  const response = await fetch(url);
-  if (!response.ok) return null;
-  const value = await response.json() as unknown;
-  return Array.isArray(value) ? (value[0] as LrclibRecord | undefined) ?? null : null;
+async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = 15000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try { return await fetch(url, { ...init, signal: controller.signal }); } finally { clearTimeout(timer); }
 }
 
-async function fetchPlainFallback(title: string, artist: string): Promise<HymnLyrics | null> {
-  const response = await fetch(`https://api.lyrics.ovh/v1/${artist}/${title}`).catch(() => null);
+async function fetchLrclib(title: string, artist: string, duration?: number): Promise<HymnLyrics | null> {
+  const query = `track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}${duration ? `&duration=${Math.round(duration)}` : ''}`;
+  const exact = await fetchWithTimeout(`${LRCLIB_API}/get?${query}`).catch(() => null);
+  if (exact?.ok) { const record = await exact.json() as LrclibRecord; const result = normalizeRecord(record, 'lrclib'); if (result.lines.length || result.plainLyrics) return result; }
+  const search = await fetchWithTimeout(`${LRCLIB_API}/search?q=${encodeURIComponent(`${title} ${artist}`)}`).catch(() => null);
+  if (!search?.ok) return null;
+  const records = await search.json() as LrclibRecord[];
+  for (const record of records.slice(0, 5)) { const result = normalizeRecord(record, 'lrclib'); if (result.lines.length || result.plainLyrics) return result; }
+  return null;
+}
+
+async function fetchLyricsOvh(title: string, artist: string): Promise<HymnLyrics | null> {
+  const response = await fetchWithTimeout(`${LYRICS_API}/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`).catch(() => null);
   if (!response?.ok) return null;
-  const value = await response.json() as LyricsOvhRecord;
-  if (!value.lyrics?.trim()) return null;
-  return { source: 'lyrics.ovh', synced: false, wordSynced: false, instrumental: false, lines: [], plainLyrics: value.lyrics.trim() };
+  const body = await response.json() as PlainRecord;
+  return body.lyrics ? plainLyrics('lyrics.ovh', body.lyrics) : null;
+}
+
+async function fetchYoutubeCaptions(videoId: string): Promise<HymnLyrics | null> {
+  if (!BACKEND) return null;
+  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics?videoId=${encodeURIComponent(videoId)}`, undefined, 95000).catch(() => null);
+  if (!response?.ok) return null;
+  const body = await response.json() as HymnLyrics;
+  return body.lines?.length ? { ...body, source: 'youtube', synced: true } : null;
+}
+
+async function fetchAi(title: string, artist: string, hints: string): Promise<HymnLyrics | null> {
+  if (!BACKEND) return null;
+  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, artist, hints: hints.slice(0, 3000) }) }, 45000).catch(() => null);
+  if (!response?.ok) return null;
+  const body = await response.json() as { plainLyrics?: string };
+  return body.plainLyrics ? plainLyrics('ai', body.plainLyrics) : null;
+}
+
+function score(candidate: Candidate): number {
+  const { lyrics } = candidate;
+  return candidate.priority + (lyrics.synced ? 100 : 0) + (lyrics.wordSynced ? 40 : 0) + Math.min(40, (lyrics.lines.length || lyrics.plainLyrics?.length || 0) / 20);
 }
 
 export async function getHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }): Promise<HymnLyrics | null> {
   const cacheKey = `${CACHE_PREFIX}${input.videoId}`;
   const cached = await AsyncStorage.getItem(cacheKey);
   if (cached) {
-    try { return { ...(JSON.parse(cached) as HymnLyrics), source: 'cache' }; } catch { await AsyncStorage.removeItem(cacheKey); }
+    try {
+      const value = JSON.parse(cached) as HymnLyrics;
+      if (value.lines?.length || value.plainLyrics?.trim()) return { ...value, source: 'cache' };
+    } catch { await AsyncStorage.removeItem(cacheKey); }
   }
-  const title = encodeURIComponent(input.title.replace(/\[[^\]]+\]|\([^)]*(official|lyrics|video)[^)]*\)/gi, '').trim());
-  const artist = encodeURIComponent(input.artist?.trim() || 'Christian Hymn');
-  const duration = input.durationSeconds && input.durationSeconds > 0 ? `&duration=${Math.round(input.durationSeconds)}` : '';
-  const exact = await fetchJson(`${API}/get?track_name=${title}&artist_name=${artist}${duration}`).catch(() => null);
-  const record = exact ?? await fetchSearch(`${API}/search?q=${title}`).catch(() => null);
-  if (!record) return fetchPlainFallback(title, artist);
-  const lyrics = normalizeRecord(record, 'lrclib');
-  await AsyncStorage.setItem(cacheKey, JSON.stringify(lyrics));
-  return lyrics;
+  const title = input.title.replace(/\[[^\]]+\]|\([^)]*(official|lyrics|video|ترنيمة)[^)]*\)/gi, '').trim();
+  const artist = input.artist?.trim() || 'Christian Hymn';
+  const results = await Promise.allSettled([
+    fetchLrclib(title, artist, input.durationSeconds).then((lyrics) => lyrics && ({ lyrics, priority: 60 })),
+    fetchLyricsOvh(title, artist).then((lyrics) => lyrics && ({ lyrics, priority: 30 })),
+    fetchYoutubeCaptions(input.videoId).then((lyrics) => lyrics && ({ lyrics, priority: 80 })),
+  ]);
+  const candidates = results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
+  if (!candidates.length || score(candidates.sort((a, b) => score(b) - score(a))[0]) < 100) {
+    const hint = candidates[0]?.lyrics.plainLyrics || candidates[0]?.lyrics.lines.map((line) => line.text).join('\n') || '';
+    const ai = await fetchAi(title, artist, hint);
+    if (ai) candidates.push({ lyrics: ai, priority: 20 });
+  }
+  const best = candidates.sort((a, b) => score(b) - score(a))[0]?.lyrics ?? null;
+  if (best) await AsyncStorage.setItem(cacheKey, JSON.stringify(best));
+  return best;
 }

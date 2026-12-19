@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const { resolveLastFallback } = require('./last-fallback');
@@ -157,6 +158,54 @@ app.get('/api/stream-url', async (req, res) => {
     console.error('Hymn stream-url error:', error);
     res.status(502).json({ error: error instanceof Error ? error.message : 'فشل جلب رابط البث' });
   }
+});
+
+function parseVtt(text) {
+  const lines = [];
+  const clean = (value) => value.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  const toMs = (value) => { const parts = value.replace(',', '.').split(':').map(Number); return Math.round(((parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 : parts[0] * 60) + parts.at(-1)) * 1000); };
+  for (const block of text.replace(/^WEBVTT[^\n]*\n/, '').split(/\n\s*\n/)) {
+    const match = block.match(/(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})\s+-->\s+(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})/);
+    if (!match) continue;
+    const body = block.split(/\n/).slice(1).map(clean).filter(Boolean).join(' ');
+    if (!body || lines.at(-1)?.text === body) continue;
+    lines.push({ text: body, startMs: toMs(match[1]), endMs: toMs(match[2]) });
+  }
+  return lines;
+}
+
+app.get('/api/lyrics', async (req, res) => {
+  const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
+  if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
+  const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-lyrics-'));
+  const url = `https://www.youtube.com/watch?v=${videoId}`;
+  try {
+    await execFileAsync('python3', [ytdlpRunner, '--skip-download', '--write-subs', '--write-auto-subs', '--sub-langs', 'ar.*,ar,en.*,en', '--sub-format', 'vtt', '--output', path.join(directory, 'caption.%(ext)s'), url], { maxBuffer: 1024 * 1024, timeout: 90000 });
+    const files = (await fs.promises.readdir(directory)).filter((file) => file.endsWith('.vtt'));
+    for (const file of files) {
+      const lines = parseVtt(await fs.promises.readFile(path.join(directory, file), 'utf8'));
+      if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+    }
+    res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
+  } catch (error) {
+    res.status(502).json({ error: error instanceof Error ? error.message : 'تعذر استخراج كلمات الفيديو' });
+  } finally {
+    await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+});
+
+app.post('/api/lyrics/ai', express.json({ limit: '32kb' }), async (req, res) => {
+  const key = process.env.OPENAI_API_KEY || '';
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  if (!key || !title) return res.status(404).json({ error: 'AI lyrics provider is not configured' });
+  try {
+    const response = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: process.env.OPENAI_LYRICS_MODEL || 'gpt-4o-mini', temperature: 0, messages: [{ role: 'system', content: 'Return only lyrics text. Never invent missing lyrics; if you cannot identify the song, return NOT_FOUND.' }, { role: 'user', content: `Find the exact Arabic Christian hymn lyrics for title: ${title}. Artist: ${req.body.artist || 'unknown'}. Candidate text: ${req.body.hints || ''}` }] }) });
+    if (!response.ok) return res.status(502).json({ error: `AI provider HTTP ${response.status}` });
+    const body = await response.json();
+    const text = body.choices?.[0]?.message?.content?.trim();
+    if (!text || text === 'NOT_FOUND') return res.status(404).json({ error: 'AI لم يعثر على كلمات مؤكدة' });
+    res.json({ source: 'ai', synced: false, wordSynced: false, instrumental: false, lines: [], plainLyrics: text });
+  } catch (error) { res.status(502).json({ error: error instanceof Error ? error.message : 'تعذر الاتصال بمصدر AI' }); }
 });
 
 app.get('/api/download', async (req, res) => {
