@@ -36,6 +36,7 @@ export default function HymnPlayer() {
   const backgroundCacheRef = useRef<string | null>(null);
   const lastPersistedPositionRef = useRef(0);
   const resumeAtRef = useRef(0);
+  const toggleBusyRef = useRef(false);
   // Resolve the signed media URL before handing it to the native player. The
   // proxy endpoint is a streaming response and is not a reliable TrackPlayer
   // source on Android (it can be opened before yt-dlp has produced headers).
@@ -305,7 +306,23 @@ export default function HymnPlayer() {
       <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 28, paddingVertical: 5 }}>
         <IconButton name="play-skip-back" color="#FFF" onPress={() => { void playPrevious(); }} />
         <IconButton name="play-back" color="#FFF" onPress={() => seekTo(current - 10)} />
-        <IconButton name={paused ? 'play' : 'pause'} size={48} color="#FFF" onPress={() => { const next = !paused; setPaused(next); if (next) { if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void pauseLocalHymn(); else TrackPlayer.pause(); } else { if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void resumeLocalHymn(); else TrackPlayer.play(); } }} />
+        <IconButton name={paused ? 'play' : 'pause'} size={48} color="#FFF" onPress={() => {
+          // Read the native player state instead of the React render state.
+          // The progress timer can be one frame behind and previously caused
+          // a single tap to dispatch pause and play back-to-back.
+          if (toggleBusyRef.current) return;
+          toggleBusyRef.current = true;
+          const local = sourceUri?.startsWith('file://') || sourceUri?.startsWith('/');
+          const currentlyPlaying = local ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
+          const nextPaused = currentlyPlaying;
+          setPaused(nextPaused);
+          const command = nextPaused
+            ? (local ? pauseLocalHymn() : Promise.resolve(TrackPlayer.pause()))
+            : (local ? resumeLocalHymn() : Promise.resolve(TrackPlayer.play()));
+          void Promise.resolve(command).finally(() => {
+            setTimeout(() => { toggleBusyRef.current = false; }, 180);
+          });
+        }} />
         <IconButton name="play-forward" color="#FFF" onPress={() => seekTo(current + 10)} />
         <IconButton name="play-skip-forward" color="#FFF" onPress={() => { void playNext(); }} />
       </View>
