@@ -235,8 +235,8 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
     // Use the same resolver that already powers the working audio stream.
     // This avoids depending on a Chrome profile inside the Railway container.
     try {
-      const mediaUrl = await getMediaUrl({ url: videoUrl, type: 'audio' });
-      await execFileAsync('ffmpeg', ['-y', '-i', mediaUrl, '-vn', '-codec:a', 'libmp3lame', '-q:a', '5', audioPath], { maxBuffer: 1024 * 1024, timeout: 300000 });
+      const proxyUrl = `http://127.0.0.1:${port}/api/stream?url=${encodeURIComponent(videoUrl)}&type=audio`;
+      await execFileAsync('ffmpeg', ['-y', '-i', proxyUrl, '-vn', '-codec:a', 'libmp3lame', '-q:a', '5', audioPath], { maxBuffer: 1024 * 1024, timeout: 300000 });
     } catch (streamError) {
       console.warn('Whisper stream conversion failed; trying yt-dlp download:', streamError.message);
       await execFileAsync('python3', [ytdlpRunner, '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '5', '--output', path.join(directory, 'audio.%(ext)s'), videoUrl], { maxBuffer: 1024 * 1024, timeout: 300000 });
