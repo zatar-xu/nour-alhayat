@@ -36,7 +36,10 @@ export default function HymnPlayer() {
   const backgroundCacheRef = useRef<string | null>(null);
   const lastPersistedPositionRef = useRef(0);
   const resumeAtRef = useRef(0);
-  const [sourceUri, setSourceUri] = useState<string | null>(passedLocalUri ?? (videoId ? getHymnProxyStreamUrl(videoId, 'audio') : null));
+  // Resolve the signed media URL before handing it to the native player. The
+  // proxy endpoint is a streaming response and is not a reliable TrackPlayer
+  // source on Android (it can be opened before yt-dlp has produced headers).
+  const [sourceUri, setSourceUri] = useState<string | null>(passedLocalUri ?? null);
   const [paused, setPaused] = useState(false);
   const [rate, setRate] = useState(1);
   const [duration, setDuration] = useState(0);
@@ -67,6 +70,7 @@ export default function HymnPlayer() {
         await playLocalHymn(sourceUri, resumeAtRef.current);
       } else {
         TrackPlayer.setupPlayer({});
+        TrackPlayer.clear();
         TrackPlayer.setMediaItem({ mediaId: sourceUri, url: sourceUri, title: title ?? 'ترنيمة', artist: 'MyBible', albumTitle: 'الترانيم' });
         TrackPlayer.setPlaybackSpeed(rate);
         if (resumeAtRef.current > 0) TrackPlayer.seekTo(resumeAtRef.current);
@@ -83,7 +87,14 @@ export default function HymnPlayer() {
       if (isPlaying !== !paused) setPaused(!isPlaying);
     }, 250);
     const stateSub = TrackPlayer.addEventListener(Event.PlaybackStateChanged, (event: any) => { if (!localEffects && event.state === 'ended') void playNext(); });
-    return () => { cancelled = true; clearInterval(timer); stateSub.remove(); if (localEffects) void stopLocalHymn(); else void TrackPlayer.pause(); };
+    const errorSub = TrackPlayer.addEventListener(Event.PlaybackError, () => {
+      if (!localEffects && videoId && sourceUri !== getHymnProxyStreamUrl(videoId, 'audio')) {
+        setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
+      } else if (!localEffects) {
+        setStreamError('تعذر تشغيل مصدر الصوت');
+      }
+    });
+    return () => { cancelled = true; clearInterval(timer); stateSub.remove(); errorSub.remove(); if (localEffects) void stopLocalHymn(); else void TrackPlayer.pause(); };
   }, [sourceUri]);
 
   useEffect(() => {
@@ -125,8 +136,12 @@ export default function HymnPlayer() {
       }
       if (!hasAudioFile) {
         setStreamError(null);
-        setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
-        void getHymnStreamUrl(videoId).catch(() => undefined);
+        try {
+          const resolvedUri = await getHymnStreamUrl(videoId);
+          if (active) setSourceUri(resolvedUri);
+        } catch {
+          if (active) setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
+        }
       }
     })();
     return () => { active = false; };
