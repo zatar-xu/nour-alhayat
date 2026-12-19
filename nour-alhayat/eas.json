@@ -9,5 +9,8 @@
     "ios-free-test": {
       "withoutCredentials": true
     }
+  },
+  "cli": {
+    "appVersionSource": "remote"
   }
 }
