@@ -7,8 +7,18 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const { resolveLastFallback } = require('./last-fallback');
-let ytdlCore = null;
-try { const ytdlModule = require('@distube/ytdl-core'); ytdlCore = ytdlModule.default || ytdlModule; } catch { /* optional fast resolver */ }
+let ytdlClient = null;
+let ytdlModulePromise = null;
+function fastYtdlUrl(input) {
+  ytdlModulePromise ||= import('@distube/ytdl-core');
+  return ytdlModulePromise.then(async ({ Ytdl, chooseFormat, Quality }) => {
+    ytdlClient ||= new Ytdl({ timeoutMs: 8000 });
+    const info = await ytdlClient.getInfo(input.url);
+    const filter = input.type === 'audio' ? { hasAudio: true, hasVideo: false } : { hasAudio: true, hasVideo: true };
+    const format = chooseFormat(info.formats, { quality: input.type === 'audio' ? Quality.HighestAudio : Quality.Highest, filter });
+    return format?.url || null;
+  });
+}
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -95,13 +105,8 @@ async function resolveMediaUrl(input, cacheKey) {
       return input.type === 'video' ? fallback.videoUrl : fallback.audioUrl;
     })
     .catch((error) => { console.warn('InnerTubeX resolver failed:', error.message); return null; });
-  const nativeYtdl = ytdlCore
-    ? ytdlCore.getInfo(input.url).then((info) => {
-      const filter = input.type === 'audio' ? 'audioonly' : 'videoandaudio';
-      const format = ytdlCore.chooseFormat(info.formats, { quality: input.type === 'audio' ? 'highestaudio' : 'highest', filter });
-      return format?.url || null;
-    }).catch((error) => { console.warn('native ytdl resolver failed:', error.message); return null; })
-    : Promise.resolve(null);
+  const nativeYtdl = fastYtdlUrl(input)
+    .catch((error) => { console.warn('native ytdl resolver failed:', error.message); return null; });
   const candidates = [nativeYtdl, ytdlp, innerTube];
   while (candidates.length) {
     const winner = await Promise.race(candidates.map((promise, index) => promise.then((url) => ({ index, url }))));
