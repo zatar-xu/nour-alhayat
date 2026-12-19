@@ -73,7 +73,7 @@ function plainLyrics(source: 'lyrics.ovh' | 'ai', text: string): HymnLyrics | nu
   return value.length > 20 ? { source, synced: false, wordSynced: false, instrumental: false, lines: [], plainLyrics: value } : null;
 }
 
-async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = 15000): Promise<Response> {
+async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = 5000): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try { return await fetch(url, { ...init, signal: controller.signal }); } finally { clearTimeout(timer); }
@@ -99,7 +99,7 @@ async function fetchLyricsOvh(title: string, artist: string): Promise<HymnLyrics
 
 async function fetchYoutubeCaptions(videoId: string): Promise<HymnLyrics | null> {
   if (!BACKEND) return null;
-  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics?videoId=${encodeURIComponent(videoId)}`, undefined, 95000).catch(() => null);
+  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics?videoId=${encodeURIComponent(videoId)}`, undefined, 6000).catch(() => null);
   if (!response?.ok) return null;
   const body = await response.json() as HymnLyrics;
   return body.lines?.length ? { ...body, source: 'youtube', synced: true } : null;
@@ -118,13 +118,14 @@ function score(candidate: Candidate): number {
   return candidate.priority + (lyrics.synced ? 100 : 0) + (lyrics.wordSynced ? 40 : 0) + Math.min(40, (lyrics.lines.length || lyrics.plainLyrics?.length || 0) / 20);
 }
 
-export async function getHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }): Promise<HymnLyrics | null> {
+export async function getHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, options: { transcribe?: boolean } = {}): Promise<HymnLyrics | null> {
+  const transcribe = options.transcribe === true;
   const cacheKey = `${CACHE_PREFIX}${input.videoId}`;
   const cached = await AsyncStorage.getItem(cacheKey);
   if (cached) {
     try {
       const value = JSON.parse(cached) as HymnLyrics;
-      if (value.lines?.length || value.plainLyrics?.trim()) return { ...value, source: 'cache' };
+      if ((value.lines?.length || value.plainLyrics?.trim()) && (!transcribe || value.synced)) return { ...value, source: 'cache' };
     } catch { await AsyncStorage.removeItem(cacheKey); }
   }
   const title = input.title.replace(/\[[^\]]+\]|\([^)]*(official|lyrics|video|ترنيمة)[^)]*\)/gi, '').trim();
@@ -139,7 +140,7 @@ export async function getHymnLyrics(input: { videoId: string; title: string; art
   // Captions/plain indexes are useful, but for hymns we still ask the local
   // Whisper service whenever the result is not synchronized. This prevents a
   // weak public-index hit from suppressing the actual audio transcription.
-  if (!current || !current.lyrics.synced) {
+  if (transcribe && (!current || !current.lyrics.synced)) {
     const whisper = await fetchLocalWhisper(input.videoId);
     if (whisper) candidates.push({ lyrics: whisper, priority: 75 });
   }

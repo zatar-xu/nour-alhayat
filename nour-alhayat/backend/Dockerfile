@@ -37,5 +37,6 @@ ENV PORT=3000
 ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH="/opt/java/openjdk/bin:${PATH}"
 ENV YTDLP_BROWSER_PROFILE=Default
+ENV YTDLP_COOKIES_FROM_BROWSER=off
 ENV YTDLP_COOKIES_FALLBACK=on
 CMD ["./entrypoint.sh"]

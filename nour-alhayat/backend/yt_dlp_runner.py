@@ -71,7 +71,9 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
         except ImportError:
             print("curl_cffi is not installed; continuing with yt-dlp default transport", file=sys.stderr)
 
-    cookie_browser = os.getenv("YTDLP_COOKIES_FROM_BROWSER", "chrome")
+    # Railway has no user Chrome profile. Trying to open one before a public
+    # extraction adds a long failure/retry path to the first playback request.
+    cookie_browser = os.getenv("YTDLP_COOKIES_FROM_BROWSER", "off")
     cookie_file = os.getenv("YTDLP_COOKIES_FILE", "")
     if cookie_file and Path(cookie_file).is_file():
         opts["cookiefile"] = cookie_file

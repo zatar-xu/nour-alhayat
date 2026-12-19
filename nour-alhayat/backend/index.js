@@ -12,6 +12,13 @@ const app = express();
 const port = Number(process.env.PORT || 3000);
 const downloadDir = path.join(__dirname, 'downloads');
 fs.mkdirSync(downloadDir, { recursive: true });
+// Railway containers are ephemeral; when a Volume is attached, keep resolver
+// and lyrics metadata there so a restart does not make the first request cold.
+const cacheDir = process.env.MEDIA_CACHE_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'cache');
+const metadataCacheDir = path.join(cacheDir, 'metadata');
+const mediaCacheDir = path.join(cacheDir, 'media');
+fs.mkdirSync(metadataCacheDir, { recursive: true });
+fs.mkdirSync(mediaCacheDir, { recursive: true });
 app.use(cors({ origin: process.env.HYMNS_ALLOWED_ORIGIN || '*' }));
 
 function validateRequest(req, res) {
@@ -23,6 +30,8 @@ function validateRequest(req, res) {
   if (!type) { res.status(400).json({ error: 'type must be video or audio' }); return null; }
   return { url, type };
 }
+function videoIdFromUrl(url) { return new URL(url).searchParams.get('v') || url.split('/').pop(); }
+function cachedMediaPath(input) { return path.join(mediaCacheDir, `${videoIdFromUrl(input.url)}.${input.type === 'audio' ? 'mp3' : 'mp4'}`); }
 
 const execFileAsync = promisify(execFile);
 const ytdlpRunner = path.join(__dirname, 'yt_dlp_runner.py');
@@ -31,6 +40,16 @@ const whisperCache = new Map();
 const MEDIA_URL_CACHE_TTL_MS = Number(process.env.MEDIA_URL_CACHE_TTL_MS || 4 * 60 * 1000);
 const mediaUrlCache = new Map();
 const mediaUrlInFlight = new Map();
+const persistentKey = (value) => Buffer.from(value).toString('base64url').replace(/[^a-zA-Z0-9_-]/g, '_');
+async function readPersistent(kind, key) {
+  try { return JSON.parse(await fs.promises.readFile(path.join(metadataCacheDir, `${kind}-${persistentKey(key)}.json`), 'utf8')); } catch { return null; }
+}
+async function writePersistent(kind, key, value) {
+  const target = path.join(metadataCacheDir, `${kind}-${persistentKey(key)}.json`);
+  const temp = `${target}.${process.pid}.tmp`;
+  await fs.promises.writeFile(temp, JSON.stringify(value), 'utf8');
+  await fs.promises.rename(temp, target);
+}
 
 function formatFor(type) {
   return type === 'audio'
@@ -42,6 +61,11 @@ async function getMediaUrl(input) {
   const cacheKey = `${input.type}:${input.url}`;
   const cached = mediaUrlCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.url;
+  const diskCached = await readPersistent('media', cacheKey);
+  if (diskCached?.url && diskCached.expiresAt > Date.now()) {
+    mediaUrlCache.set(cacheKey, diskCached);
+    return diskCached.url;
+  }
   const existing = mediaUrlInFlight.get(cacheKey);
   if (existing) return existing;
   const resolveRequest = resolveMediaUrl(input, cacheKey);
@@ -54,7 +78,7 @@ async function resolveMediaUrl(input, cacheKey) {
   try {
     const { stdout } = await execFileAsync('python3', args, { maxBuffer: 1024 * 1024, timeout: 25000 });
     const urls = stdout.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^https?:\/\//.test(line));
-    if (urls[0]) { mediaUrlCache.set(cacheKey, { url: urls[0], expiresAt: Date.now() + MEDIA_URL_CACHE_TTL_MS }); return urls[0]; }
+    if (urls[0]) { const value = { url: urls[0], expiresAt: Date.now() + MEDIA_URL_CACHE_TTL_MS }; mediaUrlCache.set(cacheKey, value); void writePersistent('media', cacheKey, value); return urls[0]; }
   } catch (primaryError) {
     console.warn('Primary yt-dlp resolver failed; trying InnerTubeX:', primaryError.message);
   }
@@ -63,14 +87,16 @@ async function resolveMediaUrl(input, cacheKey) {
     if (response.ok) {
       const fallback = await response.json();
       const fallbackUrl = input.type === 'video' ? fallback.videoUrl : fallback.audioUrl;
-      if (fallbackUrl && /^https?:\/\//.test(fallbackUrl)) { mediaUrlCache.set(cacheKey, { url: fallbackUrl, expiresAt: Date.now() + MEDIA_URL_CACHE_TTL_MS }); return fallbackUrl; }
+      if (fallbackUrl && /^https?:\/\//.test(fallbackUrl)) { const value = { url: fallbackUrl, expiresAt: Date.now() + MEDIA_URL_CACHE_TTL_MS }; mediaUrlCache.set(cacheKey, value); void writePersistent('media', cacheKey, value); return fallbackUrl; }
     }
   } catch (fallbackError) {
     console.warn('InnerTubeX fallback failed:', fallbackError.message);
   }
   const last = await resolveLastFallback(input.url, input.type);
   console.warn(`Last media fallback selected: ${last.provider}`);
-  mediaUrlCache.set(cacheKey, { url: last.mediaUrl, expiresAt: Date.now() + Math.min(MEDIA_URL_CACHE_TTL_MS, 60 * 1000) });
+  const value = { url: last.mediaUrl, expiresAt: Date.now() + Math.min(MEDIA_URL_CACHE_TTL_MS, 60 * 1000) };
+  mediaUrlCache.set(cacheKey, value);
+  void writePersistent('media', cacheKey, value);
   return last.mediaUrl;
 }
 
@@ -191,6 +217,8 @@ async function getYoutubeCaptionTrack(videoId) {
 app.get('/api/lyrics', async (req, res) => {
   const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
+  const cachedLyrics = await readPersistent('captions', videoId);
+  if (cachedLyrics?.lines?.length) return res.json(cachedLyrics);
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-lyrics-'));
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
@@ -200,7 +228,7 @@ app.get('/api/lyrics', async (req, res) => {
         const captionResponse = await fetch(captionUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
         if (captionResponse.ok) {
           const lines = parseVtt(await captionResponse.text());
-          if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+          if (lines.length) { const result = { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') }; void writePersistent('captions', videoId, result); return res.json(result); }
         }
       }
     } catch (captionError) { console.warn('youtubei captions failed:', captionError.message); }
@@ -211,7 +239,7 @@ app.get('/api/lyrics', async (req, res) => {
         const captionResponse = await fetch(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
         if (captionResponse.ok) {
           const lines = parseVtt(await captionResponse.text());
-          if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+          if (lines.length) { const result = { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') }; void writePersistent('captions', videoId, result); return res.json(result); }
         }
       }
     } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); }
@@ -226,7 +254,7 @@ app.get('/api/lyrics', async (req, res) => {
 app.get('/api/lyrics/transcribe', async (req, res) => {
   const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
-  const cached = whisperCache.get(videoId);
+  const cached = whisperCache.get(videoId) || await readPersistent('whisper', videoId);
   if (cached) return res.json(cached);
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-whisper-'));
   const audioPath = path.join(directory, 'audio.mp3');
@@ -248,6 +276,7 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
     const result = JSON.parse(stdout.trim());
     if (!result.lines?.length) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
     whisperCache.set(videoId, result);
+    void writePersistent('whisper', videoId, result);
     res.json(result);
   } catch (error) {
     console.error('Local Whisper error:', error);
@@ -271,11 +300,17 @@ app.post('/api/lyrics/ai', express.json({ limit: '32kb' }), async (req, res) => 
 
 app.get('/api/download', async (req, res) => {
   const input = validateRequest(req, res); if (!input) return;
-  let filePath;
+  const cachedPath = cachedMediaPath(input);
+  const requestedName = `hymn-${videoIdFromUrl(input.url)}.${input.type === 'audio' ? 'mp3' : 'mp4'}`;
   try {
-    const extension = input.type === 'audio' ? 'mp3' : 'mp4';
-    const filename = `hymn-${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
-    filePath = path.join(downloadDir, filename);
+    const cachedInfo = await fs.promises.stat(cachedPath);
+    if (cachedInfo.size > 1024) return res.download(cachedPath, requestedName);
+  } catch { /* cold cache */ }
+  const extension = input.type === 'audio' ? 'mp3' : 'mp4';
+  let filePath = path.join(downloadDir, `hymn-${videoIdFromUrl(input.url)}-${process.pid}-${Date.now()}.${extension}`);
+  try {
+    // Keep a unique temporary file, then atomically publish it to the
+    // persistent cache. Readers never observe a partially written media file.
     const args = [ytdlpRunner];
     if (input.type === 'audio') {
       args.push('--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0');
@@ -294,7 +329,8 @@ app.get('/api/download', async (req, res) => {
       ffmpegArgs.push(filePath);
       await execFileAsync('ffmpeg', ffmpegArgs, { maxBuffer: 1024 * 1024, timeout: 300000 });
     }
-    res.download(filePath, filename, () => fs.rm(filePath, { force: true }, () => {}));
+    await fs.promises.rename(filePath, cachedPath);
+    res.download(cachedPath, requestedName);
   } catch (error) {
     if (filePath) fs.rm(filePath, { force: true }, () => {});
     res.status(502).json({ error: error instanceof Error ? error.message : 'فشل التنزيل' });

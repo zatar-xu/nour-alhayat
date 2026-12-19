@@ -203,15 +203,18 @@ export default function HymnPlayer() {
     setLyricsLoading(true);
     setLyricsError(null);
     try {
-      let result: HymnLyrics | null = null;
-      // First pass uses captions and public lyric indexes; the second pass
-      // gives the backend Whisper fallback another chance after media warm-up.
-      for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
-        result = await getHymnLyrics({ videoId, title: title ?? 'ترنيمة', durationSeconds });
-        if (!result && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200));
-      }
+      // Fast path never waits for Whisper. It uses cached/public captions and
+      // lets the player start independently of lyric extraction.
+      const result = await getHymnLyrics({ videoId, title: title ?? 'ترنيمة', durationSeconds }, { transcribe: false });
       setLyrics(result);
       if (!result) setLyricsError('تعذر استخراج الكلمات تلقائيًا من مصادر الترجمة والصوت');
+      setLyricsLoading(false);
+      if (!result || !result.synced) {
+        // Complete transcription is deliberately detached from first paint.
+        void getHymnLyrics({ videoId, title: title ?? 'ترنيمة', durationSeconds }, { transcribe: true }).then((complete) => {
+          if (complete) { setLyrics(complete); setLyricsError(null); }
+        }).catch(() => undefined);
+      }
     } finally { setLyricsLoading(false); }
   };
 
