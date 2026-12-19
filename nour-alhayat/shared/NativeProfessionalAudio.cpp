@@ -100,6 +100,40 @@ void NativeProfessionalAudio::setStereoWidth(jsi::Runtime&, double sessionId, do
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setReverb(jsi::Runtime&, double sessionId, double roomSize,
+                                        double damping, double wet, double dry, double width) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.reverbRoomSize = static_cast<float>(roomSize);
+  parameters.reverbDamping = static_cast<float>(damping);
+  parameters.reverbWet = static_cast<float>(wet);
+  parameters.reverbDry = static_cast<float>(dry);
+  parameters.reverbWidth = static_cast<float>(width);
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setChorus(jsi::Runtime&, double sessionId, double rateHz,
+                                        double depth, double mix) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.chorusRateHz = static_cast<float>(rateHz);
+  parameters.chorusDepth = static_cast<float>(depth);
+  parameters.chorusMix = static_cast<float>(mix);
+  engine->setParameters(parameters);
+}
+
+std::string NativeProfessionalAudio::getMeters(jsi::Runtime&, double sessionId) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  return "{\"peak\":" + std::to_string(engine->lastPeak()) +
+      ",\"rms\":" + std::to_string(engine->lastRms()) + "}";
+}
+
 void NativeProfessionalAudio::disposeSession(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   if (!std::isfinite(sessionId)) return;

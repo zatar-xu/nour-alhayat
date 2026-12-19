@@ -30,6 +30,8 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   compressor_.prepare(spec);
   delayLine_.prepare(spec);
   delayLine_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
+  reverb_.prepare(spec);
+  chorus_.prepare(spec);
   limiter_.setThreshold(parameters_.limiterCeilingDb);
   limiter_.setRelease(parameters_.limiterReleaseMs);
   for (auto& filter : filters_) filter.prepare(spec);
@@ -43,6 +45,10 @@ void MixerEngine::reset() noexcept {
   limiter_.reset();
   compressor_.reset();
   delayLine_.reset();
+  reverb_.reset();
+  chorus_.reset();
+  lastPeak_ = 0.0f;
+  lastRms_ = 0.0f;
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -61,6 +67,14 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.delayFeedback = clampFinite(parameters_.delayFeedback, 0.0f, 0.95f, 0.0f);
   parameters_.delayMix = clampFinite(parameters_.delayMix, 0.0f, 1.0f, 0.0f);
   parameters_.stereoWidth = clampFinite(parameters_.stereoWidth, 0.0f, 2.0f, 1.0f);
+  parameters_.reverbRoomSize = clampFinite(parameters_.reverbRoomSize, 0.0f, 1.0f, 0.5f);
+  parameters_.reverbDamping = clampFinite(parameters_.reverbDamping, 0.0f, 1.0f, 0.5f);
+  parameters_.reverbWet = clampFinite(parameters_.reverbWet, 0.0f, 1.0f, 0.0f);
+  parameters_.reverbDry = clampFinite(parameters_.reverbDry, 0.0f, 1.0f, 1.0f);
+  parameters_.reverbWidth = clampFinite(parameters_.reverbWidth, 0.0f, 1.0f, 1.0f);
+  parameters_.chorusRateHz = clampFinite(parameters_.chorusRateHz, 0.1f, 20.0f, 1.5f);
+  parameters_.chorusDepth = clampFinite(parameters_.chorusDepth, 0.0f, 1.0f, 0.0f);
+  parameters_.chorusMix = clampFinite(parameters_.chorusMix, 0.0f, 1.0f, 0.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -76,6 +90,11 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   compressor_.setAttack(parameters_.compressorAttackMs);
   compressor_.setRelease(parameters_.compressorReleaseMs);
   delayLine_.setDelay(static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f));
+  reverb_.setParameters({parameters_.reverbRoomSize, parameters_.reverbDamping,
+                         parameters_.reverbWet, parameters_.reverbDry, parameters_.reverbWidth});
+  chorus_.setRate(parameters_.chorusRateHz);
+  chorus_.setDepth(parameters_.chorusDepth);
+  chorus_.setMix(parameters_.chorusMix);
   updateFilters();
 }
 
@@ -103,6 +122,8 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     if (parameters_.eq[i].enabled) filters_[i].process(context);
   }
   compressor_.process(context);
+  chorus_.process(context);
+  reverb_.process(context);
 
   if (parameters_.delayMix > 0.0f && parameters_.delayTimeMs > 0.0f) {
     const auto delayMix = parameters_.delayMix;
@@ -144,6 +165,19 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       right[sample] = mid - side;
     }
   }
+
+  float peak = 0.0f;
+  double squareSum = 0.0;
+  const auto meterSamples = static_cast<double>(buffer.getNumSamples() * numChannels);
+  for (int channel = 0; channel < numChannels; ++channel) {
+    const auto* data = buffer.getReadPointer(channel);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      peak = std::max(peak, std::abs(data[sample]));
+      squareSum += static_cast<double>(data[sample]) * data[sample];
+    }
+  }
+  lastPeak_ = peak;
+  lastRms_ = meterSamples > 0.0 ? static_cast<float>(std::sqrt(squareSum / meterSamples)) : 0.0f;
 }
 
 }  // namespace nour::audio

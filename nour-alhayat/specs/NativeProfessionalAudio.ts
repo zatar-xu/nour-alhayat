@@ -34,6 +34,21 @@ export interface Spec extends TurboModule {
     mix: number,
   ) => void;
   readonly setStereoWidth: (sessionId: number, width: number) => void;
+  readonly setReverb: (
+    sessionId: number,
+    roomSize: number,
+    damping: number,
+    wet: number,
+    dry: number,
+    width: number,
+  ) => void;
+  readonly setChorus: (
+    sessionId: number,
+    rateHz: number,
+    depth: number,
+    mix: number,
+  ) => void;
+  readonly getMeters: (sessionId: number) => string;
   readonly disposeSession: (sessionId: number) => void;
 }
 

@@ -28,6 +28,14 @@ struct MixerParameters {
   float delayFeedback = 0.0f;
   float delayMix = 0.0f;
   float stereoWidth = 1.0f;
+  float reverbRoomSize = 0.5f;
+  float reverbDamping = 0.5f;
+  float reverbWet = 0.0f;
+  float reverbDry = 1.0f;
+  float reverbWidth = 1.0f;
+  float chorusRateHz = 1.5f;
+  float chorusDepth = 0.0f;
+  float chorusMix = 0.0f;
   bool bypass = false;
   std::array<EqBand, 4> eq{};
 };
@@ -44,6 +52,8 @@ class MixerEngine final {
   void reset() noexcept;
   void setParameters(const MixerParameters& parameters);
   [[nodiscard]] MixerParameters parameters() const noexcept { return parameters_; }
+  [[nodiscard]] float lastPeak() const noexcept { return lastPeak_; }
+  [[nodiscard]] float lastRms() const noexcept { return lastRms_; }
   void process(juce::AudioBuffer<float>& buffer) noexcept;
 
  private:
@@ -62,6 +72,10 @@ class MixerEngine final {
   juce::dsp::Limiter<float> limiter_;
   juce::dsp::Compressor<float> compressor_;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
+  juce::dsp::Reverb reverb_;
+  juce::dsp::Chorus<float> chorus_;
+  float lastPeak_ = 0.0f;
+  float lastRms_ = 0.0f;
 };
 
 }  // namespace nour::audio

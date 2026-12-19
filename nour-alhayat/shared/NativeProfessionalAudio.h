@@ -25,6 +25,10 @@ class NativeProfessionalAudio final
                    double attackMs, double releaseMs);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
+  void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,
+                 double wet, double dry, double width);
+  void setChorus(jsi::Runtime& rt, double sessionId, double rateHz, double depth, double mix);
+  std::string getMeters(jsi::Runtime& rt, double sessionId);
   void disposeSession(jsi::Runtime& rt, double sessionId);
 
  private:
