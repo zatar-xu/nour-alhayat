@@ -66,6 +66,12 @@ export default function HymnPlayer() {
     if (!sourceUri) return;
     let cancelled = false;
     const localEffects = sourceUri.startsWith('file://') || sourceUri.startsWith('/');
+    // Video mode owns the audio output. Do not also start the hidden audio
+    // player, otherwise Android mixes two clocks and repeatedly pauses/restarts.
+    if (visualMode === 'video') {
+      if (localEffects) void pauseLocalHymn(); else TrackPlayer.pause();
+      return () => { cancelled = true; };
+    }
     const start = async () => {
       if (localEffects) {
         await playLocalHymn(sourceUri, resumeAtRef.current);
@@ -96,7 +102,7 @@ export default function HymnPlayer() {
       }
     });
     return () => { cancelled = true; clearInterval(timer); stateSub.remove(); errorSub.remove(); if (localEffects) void stopLocalHymn(); else void TrackPlayer.pause(); };
-  }, [sourceUri]);
+  }, [sourceUri, visualMode]);
 
   useEffect(() => {
     let active = true;
@@ -202,12 +208,14 @@ export default function HymnPlayer() {
 
   const changeVisualMode = () => {
     const next = visualMode === 'image' ? 'video' : 'image';
+    resumeAtRef.current = current || resumeAt;
     setVisualError(null);
     if (next === 'video') {
       requestAnimationFrame(() => visualVideoRef.current?.seek(current || resumeAt));
     } else {
       if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void seekLocalHymn(current || resumeAt); else TrackPlayer.seekTo(current || resumeAt);
     }
+    setPaused(false);
     setVisualMode(next);
     if (videoId) void AsyncStorage.setItem(`${VISUAL_MODE_PREFIX}${videoId}`, next);
   };
@@ -293,7 +301,7 @@ export default function HymnPlayer() {
     </View>
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', width: '100%' }}>
       <View style={{ position: 'relative', width: '100%' }}>
-        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted rate={rate} resizeMode="contain" progressUpdateInterval={250} onLoad={({ duration: loadedDuration }) => { setDuration(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => savePosition(currentTime)} onEnd={() => { void AsyncStorage.removeItem(`${POSITION_PREFIX}${videoId}`); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
+        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted={false} rate={rate} resizeMode="contain" progressUpdateInterval={250} onLoad={({ duration: loadedDuration }) => { setDuration(loadedDuration); void loadLyrics(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => savePosition(currentTime)} onEnd={() => { void AsyncStorage.removeItem(`${POSITION_PREFIX}${videoId}`); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); setPaused(false); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
         {visualMode === 'video' && visualUri && !visualError && <Pressable accessibilityRole="button" accessibilityLabel="ملء الشاشة" onPress={() => { visualVideoRef.current?.presentFullscreenPlayer(); }} style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: 'rgba(0,0,0,.65)', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 }}><AppText variant="caption" style={{ color: '#FFF' }}>ملء الشاشة</AppText></Pressable>}
       </View>
     </View>
@@ -304,7 +312,7 @@ export default function HymnPlayer() {
         <IconButton name="download-outline" color="#FFF" onPress={handleDownload} />
         <IconButton name="share-social-outline" color="#FFF" onPress={() => { void Share.share({ message: `استمع إلى ${title ?? 'هذه الترنيمة'}` }); }} />
         <IconButton name="list-outline" color="#FFF" onPress={() => { void handleQueue(); }} />
-        <IconButton name="chatbubble-ellipses-outline" color={playerTab === 'lyrics' ? '#FF0033' : '#FFF'} onPress={() => { setPlayerTab('lyrics'); setShowLyrics(true); }} />
+        <IconButton name="chatbubble-ellipses-outline" color={playerTab === 'lyrics' ? '#FF0033' : '#FFF'} onPress={() => { setPlayerTab('lyrics'); setShowLyrics(true); void loadLyrics(duration); }} />
       </View>
       <View style={{ height: 4, backgroundColor: '#333', borderRadius: 2, marginBottom: 8 }}><View style={{ height: 4, width: `${duration ? Math.min(100, (current / duration) * 100) : 0}%`, backgroundColor: theme.colors.primary, borderRadius: 2 }} /></View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}><AppText variant="caption" style={{ color: '#AAA' }}>{formatTime(current)}</AppText><AppText variant="caption" style={{ color: '#AAA' }}>{formatTime(duration)}</AppText></View>
@@ -318,12 +326,14 @@ export default function HymnPlayer() {
           if (toggleBusyRef.current) return;
           toggleBusyRef.current = true;
           const local = sourceUri?.startsWith('file://') || sourceUri?.startsWith('/');
-          const currentlyPlaying = local ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
+          const currentlyPlaying = visualMode === 'video' ? !paused : local ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
           const nextPaused = currentlyPlaying;
           setPaused(nextPaused);
-          const command = nextPaused
-            ? (local ? pauseLocalHymn() : Promise.resolve(TrackPlayer.pause()))
-            : (local ? resumeLocalHymn() : Promise.resolve(TrackPlayer.play()));
+          const command = visualMode === 'video'
+            ? Promise.resolve()
+            : nextPaused
+              ? (local ? pauseLocalHymn() : Promise.resolve(TrackPlayer.pause()))
+              : (local ? resumeLocalHymn() : Promise.resolve(TrackPlayer.play()));
           void Promise.resolve(command).finally(() => {
             setTimeout(() => { toggleBusyRef.current = false; }, 180);
           });

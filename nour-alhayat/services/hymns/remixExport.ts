@@ -29,7 +29,13 @@ export async function exportRemix(options: RemixExportOptions, onProgress?: (val
     masterEq: { low: 1, mid: 1, high: 1, reverb: 1 },
     syncValue: 0,
   });
-  const outputUri = await exportWithCover({ audioUri: mixedUri, imageUri: '', logoUri: '', outputPath, onProgress });
-  await FileSystem.deleteAsync(mixedUri, { idempotent: true });
-  return outputUri;
+  try {
+    const outputUri = await exportWithCover({ audioUri: mixedUri, imageUri: '', logoUri: '', outputPath, onProgress });
+    await FileSystem.deleteAsync(mixedUri, { idempotent: true });
+    return outputUri;
+  } catch {
+    // Cover embedding is optional. A valid mixed WAV is still a successful
+    // remix and is more useful than failing the whole export on empty artwork.
+    return mixedUri;
+  }
 }
