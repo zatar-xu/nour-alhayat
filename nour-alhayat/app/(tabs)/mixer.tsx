@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Alert, PanResponder, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Modal, PanResponder, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import TrackPlayer, { RepeatMode } from '@rntp/player';
@@ -20,6 +20,7 @@ const SPEED_KEY = '@nour/music-mixer-speed';
 const SCENES_KEY = '@nour/music-mixer-scenes';
 
 type SliderProps = { value: number; onChange: (value: number) => void; width?: number };
+type DeckId = 'A' | 'B';
 function Slider({ value, onChange, width = 220 }: SliderProps) {
   const { theme } = useTheme();
   return <Pressable accessibilityRole="adjustable" onPress={(event) => onChange(clamp(event.nativeEvent.locationX / width))} style={{ height: 24, width, justifyContent: 'center', backgroundColor: theme.colors.surfaceElevated, borderRadius: 12, overflow: 'hidden' }}>
@@ -47,6 +48,8 @@ export default function MixerScreen() {
   const [library, setLibrary] = useState<DownloadedHymn[]>([]);
   const [deckA, setDeckA] = useState<DownloadedHymn | null>(null);
   const [deckB, setDeckB] = useState<DownloadedHymn | null>(null);
+  const [deckPicker, setDeckPicker] = useState<DeckId | null>(null);
+  const [deckLoading, setDeckLoading] = useState<DeckId | null>(null);
   const [crossfade, setCrossfade] = useState(0.5);
   const [deckVolumes, setDeckVolumes] = useState({ A: 0.85, B: 0.85 });
   const [remixPlaying, setRemixPlaying] = useState(false);
@@ -92,7 +95,22 @@ export default function MixerScreen() {
   const toggleRepeat = () => { const next = !repeat; setRepeat(next); try { TrackPlayer.setRepeatMode(next ? RepeatMode.One : RepeatMode.Off); } catch { /* no active player */ } };
   const saveScene = async (name: string) => { const next = { ...scenes, [name]: { volume, speed } }; setScenes(next); await AsyncStorage.setItem(SCENES_KEY, JSON.stringify(next)); };
   const recallScene = (name: string) => { const scene = scenes[name]; if (!scene) return; updateVolume(scene.volume); setSpeed(scene.speed); void AsyncStorage.setItem(SPEED_KEY, String(scene.speed)); try { TrackPlayer.setPlaybackSpeed(scene.speed); } catch {} };
-  const chooseDeck = (id: 'A' | 'B') => { const items = library.slice(0, 8); if (!items.length) { Alert.alert('لا توجد ترانيم محفوظة', 'شغّل ترنيمة أولًا حتى يكتمل حفظ الصوت في الكاش.'); return; } Alert.alert(`اختيار Deck ${id}`, 'اختر ترنيمة من الكاش:', items.map((item) => ({ text: item.title, onPress: () => { void loadDeck(id, item.localUri, item.title).then(() => id === 'A' ? setDeckA(item) : setDeckB(item)).catch((error) => Alert.alert('تعذر تجهيز Deck', error instanceof Error ? error.message : 'ملف الصوت غير صالح')); } })).concat([{ text: 'إلغاء', onPress: () => undefined }])); };
+  // Alert supports only a few buttons on Android. The previous implementation
+  // passed up to eight hymn titles as Alert buttons, so most choices were
+  // silently unavailable and no Deck state was ever committed.
+  const chooseDeck = (id: DeckId) => { if (!library.length) { Alert.alert('لا توجد ترانيم محفوظة', 'شغّل ترنيمة أولًا حتى يكتمل حفظ الصوت في الكاش.'); return; } setDeckPicker(id); };
+  const selectDeck = async (item: DownloadedHymn) => {
+    const id = deckPicker;
+    if (!id || deckLoading) return;
+    setDeckLoading(id);
+    try {
+      await loadDeck(id, item.localUri, item.title);
+      if (id === 'A') setDeckA(item); else setDeckB(item);
+      setDeckPicker(null);
+    } catch (error) {
+      Alert.alert('تعذر تجهيز Deck', error instanceof Error ? error.message : 'ملف الصوت غير صالح');
+    } finally { setDeckLoading(null); }
+  };
   const updateDeckVolume = (id: 'A' | 'B', value: number) => { setDeckVolumes((current) => ({ ...current, [id]: value })); setDeckVolume(id, value); };
   const updateCrossfade = (value: number) => { setCrossfade(value); setCrossfader(value); };
   const exportCurrentRemix = async () => { if (!deckA || !deckB || exporting) return; setExporting(true); setExportProgress(0); try { const uri = await exportRemix({ deckAUri: deckA.localUri, deckBUri: deckB.localUri, deckAVolume: deckVolumes.A, deckBVolume: deckVolumes.B, crossfader: crossfade }, setExportProgress); Alert.alert('تم تصدير الريمكس', uri, [{ text: 'مشاركة', onPress: () => { void Share.share({ url: uri, message: 'ريمكس من نور الحياة' }); } }, { text: 'إغلاق' }]); } catch (error) { Alert.alert('فشل التصدير', error instanceof Error ? error.message : 'تعذر إنشاء ملف الريمكس'); } finally { setExporting(false); } };
@@ -151,5 +169,5 @@ export default function MixerScreen() {
     <View style={{ marginTop: 22, marginBottom: 10, flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="title">وحدة النقل</AppText><AppText variant="caption" color="tertiary">TRANSPORT / CUE</AppText></View><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-around', backgroundColor: theme.colors.surface, borderRadius: 18, padding: 12 }}><ActionButton icon="play-skip-back" label="السابق" onPress={() => { try { TrackPlayer.skipToPrevious(); } catch {} }} /><ActionButton icon="play-back" label="−10 ث" onPress={() => seek(-10)} /><ActionButton icon={playing ? 'pause' : 'play'} label={playing ? 'إيقاف' : 'تشغيل'} onPress={togglePlay} active={playing} /><ActionButton icon="play-forward" label="+10 ث" onPress={() => seek(10)} /><ActionButton icon="play-skip-forward" label="التالي" onPress={() => { try { TrackPlayer.skipToNext(); } catch {} }} /><ActionButton icon="repeat" label="تكرار" onPress={toggleRepeat} active={repeat} /></View>
     <View style={{ marginTop: 22, marginBottom: 10, flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="title">SCENES / PRESETS</AppText><AppText variant="caption" color="tertiary">TOTAL RECALL</AppText></View><View style={{ flexDirection: 'row-reverse', gap: 8, flexWrap: 'wrap' }}>{[['ترنيم', 0.9, 1], ['هادئ', 0.65, 0.75], ['محايد', 0.85, 1]].map(([label, nextVolume, nextSpeed]) => <Pressable key={String(label)} onPress={() => preset(nextVolume as number, nextSpeed as number)} style={{ flex: 1, minWidth: 100, padding: 14, borderRadius: 14, backgroundColor: theme.colors.surface, alignItems: 'center' }}><AppText variant="caption">{label}</AppText><AppText variant="caption" color="tertiary">{nextSpeed}x • {Math.round((nextVolume as number) * 100)}%</AppText></Pressable>)}{['A', 'B', 'C'].map((name) => <Pressable key={name} onLongPress={() => { void saveScene(name); }} onPress={() => recallScene(name)} style={{ minWidth: 58, padding: 14, borderRadius: 14, backgroundColor: scenes[name] ? theme.colors.primary : theme.colors.surface, alignItems: 'center' }}><AppText variant="caption" style={{ color: scenes[name] ? theme.colors.surface : theme.colors.textPrimary }}>SCENE {name}</AppText><AppText variant="caption" color="tertiary">{scenes[name] ? `${scenes[name].speed}x` : 'hold save'}</AppText></Pressable>)}</View>
     <AppText variant="caption" color="tertiary" style={{ marginTop: 18, textAlign: 'center' }}>التحكم الصوتي فعلي: @rntp/player للنقل، وreact-native-audio-api لمحرك Native Graph مع فلاتر EQ وEcho وPan وMute/Solo وعدادات مستوى. زر ARM MIC هو الذي يطلب صلاحية الميكروفون.</AppText>
-  </ScrollView></SafeAreaView>;
+  </ScrollView><Modal visible={deckPicker !== null} transparent animationType="slide" onRequestClose={() => { if (!deckLoading) setDeckPicker(null); }}><View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.72)' }}><View style={{ maxHeight: '78%', padding: 18, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: theme.colors.background }}><View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}><AppText variant="title">اختيار Deck {deckPicker}</AppText><Pressable disabled={Boolean(deckLoading)} onPress={() => setDeckPicker(null)}><AppText variant="body" style={{ color: theme.colors.primary }}>إغلاق</AppText></Pressable></View><AppText variant="caption" color="secondary" style={{ textAlign: 'right', marginBottom: 10 }}>اختر ترنيمة محفوظة محليًا لتثبيتها في هذا المسار</AppText><ScrollView>{library.map((item) => <Pressable key={`${item.videoId}-${item.localUri}`} disabled={Boolean(deckLoading)} onPress={() => { void selectDeck(item); }} style={{ flexDirection: 'row-reverse', alignItems: 'center', padding: 14, marginBottom: 8, borderRadius: 14, backgroundColor: theme.colors.surface, opacity: deckLoading ? 0.65 : 1 }}><View style={{ flex: 1, alignItems: 'flex-end' }}><AppText variant="body" numberOfLines={1}>{item.title}</AppText><AppText variant="caption" color="tertiary">{item.localUri.split('/').pop()}</AppText></View>{deckLoading === deckPicker ? <ActivityIndicator color={theme.colors.primary} /> : <Ionicons name="musical-note" size={22} color={theme.colors.primary} />}</Pressable>)}</ScrollView></View></View></Modal></SafeAreaView>;
 }
