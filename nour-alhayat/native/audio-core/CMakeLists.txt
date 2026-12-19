@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.22)
+project(NourAudioCore VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+set(JUCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../third_party/JUCE" CACHE PATH "JUCE checkout")
+if(NOT EXISTS "${JUCE_DIR}/modules/juce_dsp/juce_dsp.h")
+  message(FATAL_ERROR "JUCE is missing. Run scripts/fetch-juce.sh first.")
+endif()
+
+add_subdirectory("${JUCE_DIR}" "${CMAKE_BINARY_DIR}/JUCE")
+
+add_library(nour_audio_core STATIC
+  src/MixerEngine.cpp
+)
+target_include_directories(nour_audio_core PUBLIC include)
+target_link_libraries(nour_audio_core PUBLIC
+  juce::juce_dsp
+  juce::juce_audio_basics
+  juce::juce_core
+)
+target_compile_definitions(nour_audio_core PUBLIC
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+)
+
+option(NOUR_AUDIO_CORE_TESTS "Build deterministic DSP tests" ON)
+if(NOUR_AUDIO_CORE_TESTS)
+  enable_testing()
+  add_executable(nour_audio_core_tests tests/MixerEngineTests.cpp)
+  target_link_libraries(nour_audio_core_tests PRIVATE nour_audio_core)
+  add_test(NAME nour_audio_core_tests COMMAND nour_audio_core_tests)
+endif()

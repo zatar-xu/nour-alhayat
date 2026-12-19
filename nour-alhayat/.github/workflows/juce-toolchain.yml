@@ -24,3 +24,8 @@ jobs:
           test -f third_party/JUCE/modules/juce_core/juce_core.h
           cmake --version
           du -sh third_party/JUCE
+      - name: Build and run DSP vertical slice
+        run: |
+          cmake -S native/audio-core -B build/audio-core -G Ninja -DNOUR_AUDIO_CORE_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/audio-core --parallel 2
+          ctest --test-dir build/audio-core --output-on-failure
