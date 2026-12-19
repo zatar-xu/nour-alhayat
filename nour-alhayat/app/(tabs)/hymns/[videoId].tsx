@@ -145,16 +145,16 @@ export default function HymnPlayer() {
       }
       if (!hasAudioFile) {
         setStreamError(null);
-        try {
-          // Resolve first to warm the backend cache, then play through the
-          // byte-range proxy. This avoids handing Android a short-lived
-          // googlevideo WebM URL that some Media3 decoders reject.
-          await getHymnStreamUrl(videoId);
-          if (active) setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
-        } catch {
-          if (active) setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
-        }
+        // Put the stable proxy into the player immediately. URL warming and
+        // background caching continue in parallel, so the screen never waits
+        // for metadata extraction before mounting the player.
+        const proxyUri = getHymnProxyStreamUrl(videoId, 'audio');
+        if (active) setSourceUri(proxyUri);
+        void getHymnStreamUrl(videoId).catch(() => undefined);
       }
+      // Start caption lookup as soon as the player opens; duration is only an
+      // optional ranking hint and must not block the lyrics request.
+      void loadLyrics(0);
     })();
     return () => { active = false; };
   }, [passedLocalUri, videoId]);
@@ -170,11 +170,10 @@ export default function HymnPlayer() {
       return () => { active = false; };
     }
     setVisualError(null);
-    void getHymnVideoStreamUrl(videoId).then((uri) => {
-      if (active) setVisualUri(uri);
-    }).catch((cause) => {
-      if (active) setVisualError(cause instanceof Error ? cause.message : 'تعذر تحميل الفيديو، يمكنك استخدام صورة الغلاف');
-    });
+    // Mount the video proxy immediately; resolving a direct provider URL is a
+    // background optimization and no longer delays the first frame.
+    setVisualUri(getHymnProxyStreamUrl(videoId, 'video'));
+    void getHymnVideoStreamUrl(videoId).catch(() => undefined);
     return () => { active = false; };
   }, [passedLocalUri, videoId, visualMode]);
 
@@ -199,10 +198,17 @@ export default function HymnPlayer() {
   };
 
   const loadLyrics = async (durationSeconds: number) => {
-    if (!videoId || lyricsLoading) return;
+    if (!videoId || lyricsLoading || lyrics) return;
     setLyricsLoading(true);
     try {
-      setLyrics(await getHymnLyrics({ videoId, title: title ?? 'ترنيمة', durationSeconds }));
+      let result: HymnLyrics | null = null;
+      // First pass uses captions and public lyric indexes; the second pass
+      // gives the backend Whisper fallback another chance after media warm-up.
+      for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
+        result = await getHymnLyrics({ videoId, title: title ?? 'ترنيمة', durationSeconds });
+        if (!result && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+      setLyrics(result);
     } finally { setLyricsLoading(false); }
   };
 
@@ -367,7 +373,7 @@ export default function HymnPlayer() {
 
 function LyricsPanel({ lyrics, currentMs, loading, theme }: { lyrics: HymnLyrics | null; currentMs: number; loading: boolean; theme: ReturnType<typeof useTheme>['theme'] }) {
   if (loading) return <View style={{ width: '100%', maxHeight: 150, padding: 16 }}><AppText variant="caption" style={{ color: '#AAA', textAlign: 'center' }}>جارٍ تحميل الكلمات المتزامنة...</AppText></View>;
-  if (!lyrics) return <View style={{ width: '100%', maxHeight: 150, padding: 16 }}><AppText variant="caption" style={{ color: '#888', textAlign: 'center' }}>لا توجد كلمات موثوقة لهذه الترنيمة حاليًا</AppText></View>;
+  if (!lyrics) return <View style={{ width: '100%', maxHeight: 150, padding: 16 }}><AppText variant="caption" style={{ color: '#AAA', textAlign: 'center' }}>يتم استخراج كلمات الترنيمة تلقائيًا من الترجمة والصوت...</AppText></View>;
   if (lyrics.instrumental) return <View style={{ width: '100%', maxHeight: 150, padding: 16 }}><AppText variant="caption" style={{ color: '#AAA', textAlign: 'center' }}>موسيقى فقط</AppText></View>;
   if (!lyrics.lines.length && lyrics.plainLyrics) return <ScrollView style={{ width: '100%', maxHeight: 170 }} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 8 }}><AppText variant="bodySmall" align="center" style={{ color: '#FFF', lineHeight: 28 }}>{lyrics.plainLyrics}</AppText><AppText variant="caption" align="center" style={{ color: '#888', marginTop: 8 }}>كلمات غير متزامنة</AppText></ScrollView>;
   const activeIndex = lyrics.lines.reduce((index, line, candidate) => line.startMs <= currentMs ? candidate : index, 0);
