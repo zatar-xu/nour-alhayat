@@ -4,6 +4,7 @@ import os
 import shlex
 import subprocess
 import sys
+import json
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
     audio_quality = None
     passthrough_url = None
     subtitle_mode = False
+    get_subs = False
     for index, arg in enumerate(argv):
         if arg in {"--output", "-o"} and index + 1 < len(argv):
             output = argv[index + 1]
@@ -39,6 +41,8 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
             audio_quality = argv[index + 1]
         elif arg in {"--write-subs", "--write-auto-subs", "--sub-langs", "--sub-format"}:
             subtitle_mode = True
+        elif arg == "--get-subs-json":
+            get_subs = True
         elif arg.startswith("http"):
             passthrough_url = arg
 
@@ -92,7 +96,7 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
             "subtitleslangs": next((argv[i + 1].split(',') for i, item in enumerate(argv[:-1]) if item == "--sub-langs"), ["ar.*", "ar", "en.*", "en"]),
             "subtitlesformat": next((argv[i + 1] for i, item in enumerate(argv[:-1]) if item == "--sub-format"), "vtt"),
         })
-    return opts, passthrough_url, get_url
+    return opts, passthrough_url, get_url, get_subs
 
 
 def run_rescue(url: str) -> int:
@@ -104,13 +108,26 @@ def run_rescue(url: str) -> int:
 
 
 def main() -> int:
-    opts, url, get_url = build_opts(sys.argv[1:])
+    opts, url, get_url, get_subs = build_opts(sys.argv[1:])
     if not url:
         print("yt_dlp_runner: missing URL", file=sys.stderr)
         return 2
     try:
         with YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=not get_url)
+            info = ydl.extract_info(url, download=not get_url and not get_subs)
+            if get_subs:
+                tracks = []
+                for language, entries in (info.get("subtitles") or {}).items():
+                    tracks.append((0 if language.startswith("ar") else 1 if language.startswith("en") else 2, language, entries))
+                for language, entries in (info.get("automatic_captions") or {}).items():
+                    tracks.append((3 if language.startswith("ar") else 4 if language.startswith("en") else 5, language, entries))
+                tracks.sort(key=lambda item: (item[0], item[1]))
+                for _, language, entries in tracks:
+                    formats = sorted(entries or [], key=lambda item: 0 if item.get("ext") == "vtt" else 1)
+                    if formats and formats[0].get("url"):
+                        print(json.dumps({"language": language, "url": formats[0]["url"]}))
+                        return 0
+                return 4
             if get_url:
                 for item in info.get("requested_formats", [info]):
                     if item.get("url"):

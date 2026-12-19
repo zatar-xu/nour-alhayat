@@ -180,11 +180,14 @@ app.get('/api/lyrics', async (req, res) => {
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-lyrics-'));
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
-    await execFileAsync('python3', [ytdlpRunner, '--skip-download', '--write-subs', '--write-auto-subs', '--sub-langs', 'ar.*,ar,en.*,en', '--sub-format', 'vtt', '--output', path.join(directory, 'caption.%(ext)s'), url], { maxBuffer: 1024 * 1024, timeout: 90000 });
-    const files = (await fs.promises.readdir(directory)).filter((file) => file.endsWith('.vtt'));
-    for (const file of files) {
-      const lines = parseVtt(await fs.promises.readFile(path.join(directory, file), 'utf8'));
-      if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+    const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: 90000 });
+    const track = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((item) => item?.url);
+    if (track?.url) {
+      const captionResponse = await fetch(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
+      if (captionResponse.ok) {
+        const lines = parseVtt(await captionResponse.text());
+        if (lines.length) return res.json({ source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') });
+      }
     }
     res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
   } catch (error) {
