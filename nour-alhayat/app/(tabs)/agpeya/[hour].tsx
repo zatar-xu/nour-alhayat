@@ -39,6 +39,7 @@ export default function AgpeyaReadingScreen() {
   const [progress, setProgress] = useState(0);
   const downloadInFlightRef = useRef(false);
   const [selectedSection, setSelectedSection] = useState(-1);
+  const [sectionFilter, setSectionFilter] = useState<'all' | 'psalms' | 'prayers'>('all');
 
   useEffect(() => {
     setLastOpenedHour(hourId);
@@ -103,7 +104,10 @@ export default function AgpeyaReadingScreen() {
   }
 
   const sections = [...data.sections].sort((a, b) => a.order - b.order);
-  const visibleSections = selectedSection < 0 ? sections : sections.filter((_, index) => index === selectedSection);
+  const visibleSections = selectedSection >= 0
+    ? sections.filter((_, index) => index === selectedSection)
+    : sections.filter((section) => sectionFilter === 'all' || (sectionFilter === 'psalms' ? section.type === 'psalm' : section.type !== 'psalm'));
+  const psalmCount = sections.filter((section) => section.type === 'psalm').length;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top']}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs }}>
@@ -132,8 +136,10 @@ export default function AgpeyaReadingScreen() {
         <View style={{ marginBottom: theme.spacing.lg }}>
           <AppText variant="caption" color="secondary" style={{ marginBottom: theme.spacing.sm }}>انتقل مباشرة إلى قسم الصلاة</AppText>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm, paddingVertical: 2, flexDirection: 'row-reverse' }}>
-            <Pressable onPress={() => setSelectedSection(-1)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection < 0 ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" style={{ color: selectedSection < 0 ? theme.colors.surface : theme.colors.textPrimary }}>كل الصلاة</AppText></Pressable>
-            {sections.map((section, index) => <Pressable key={`${section.order}-${index}`} onPress={() => setSelectedSection(index)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection === index ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" numberOfLines={1} style={{ maxWidth: 150, color: selectedSection === index ? theme.colors.surface : theme.colors.textPrimary }}>{section.titleAr ?? (section.type === 'psalm' ? `مزمور ${index + 1}` : section.type === 'gospel' ? 'الإنجيل' : 'صلاة')}</AppText></Pressable>)}
+            <Pressable onPress={() => { setSelectedSection(-1); setSectionFilter('all'); }} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection < 0 && sectionFilter === 'all' ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" style={{ color: selectedSection < 0 && sectionFilter === 'all' ? theme.colors.surface : theme.colors.textPrimary }}>كل الصلاة</AppText></Pressable>
+            <Pressable onPress={() => { setSelectedSection(-1); setSectionFilter('psalms'); }} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection < 0 && sectionFilter === 'psalms' ? theme.colors.accent : theme.colors.surfaceElevated }}><AppText variant="caption" style={{ color: selectedSection < 0 && sectionFilter === 'psalms' ? theme.colors.surface : theme.colors.textPrimary }}>المزامير ({psalmCount})</AppText></Pressable>
+            <Pressable onPress={() => { setSelectedSection(-1); setSectionFilter('prayers'); }} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection < 0 && sectionFilter === 'prayers' ? theme.colors.accent : theme.colors.surfaceElevated }}><AppText variant="caption" style={{ color: selectedSection < 0 && sectionFilter === 'prayers' ? theme.colors.surface : theme.colors.textPrimary }}>باقي الصلوات</AppText></Pressable>
+            {sections.map((section, index) => <Pressable key={`${section.order}-${index}`} onPress={() => { setSectionFilter('all'); setSelectedSection(index); }} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.full, backgroundColor: selectedSection === index ? theme.colors.primary : theme.colors.surfaceElevated }}><AppText variant="caption" numberOfLines={1} style={{ maxWidth: 150, color: selectedSection === index ? theme.colors.surface : theme.colors.textPrimary }}>{section.titleAr ?? (section.type === 'psalm' ? `مزمور ${index + 1}` : section.type === 'gospel' ? 'الإنجيل' : 'صلاة')}</AppText></Pressable>)}
           </ScrollView>
         </View>
         <Card onPress={() => { void handleListen(); }} style={{ marginBottom: theme.spacing.lg, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, backgroundColor: theme.colors.surfaceElevated }}>
@@ -174,7 +180,7 @@ function SectionView({ section, fontSize }: { section: AgpeyaSection; fontSize: 
     <Card style={{ marginBottom: theme.spacing.lg, backgroundColor: isHeading ? theme.colors.surfaceElevated : theme.colors.surface }}>
       {section.titleAr && <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.md }}><View style={{ width: 3, height: 18, backgroundColor: theme.colors.accent, borderRadius: 2 }} /><AppText variant="body" style={{ fontFamily: 'Cairo-SemiBold', color: theme.colors.primary }}>{section.titleAr}</AppText></View>}
       {section.reference && <AppText variant="caption" color="accent" style={{ marginBottom: theme.spacing.sm }}>{section.reference}</AppText>}
-      <AppText variant="bodyLarge" style={{ fontSize, lineHeight: fontSize * 1.7, textAlign: 'right' }}>{section.content}</AppText>
+      <AppText variant="bodyLarge" selectable style={{ color: theme.colors.textPrimary, fontSize, lineHeight: fontSize * 1.7, textAlign: 'right' }}>{section.content?.trim() || 'لا يوجد نص لهذا القسم.'}</AppText>
     </Card>
   );
 }

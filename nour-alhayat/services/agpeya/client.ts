@@ -63,7 +63,15 @@ function contentFromValue(value: unknown): string {
   if (typeof value === 'string') return value.trim();
   if (Array.isArray(value)) return value.map(contentFromValue).filter(Boolean).join('\n\n');
   if (!isRecord(value)) return '';
-  return contentFromValue(value.content ?? value.text ?? value.body ?? value.verses);
+  const direct = value.content ?? value.text ?? value.body ?? value.verses ?? value.lines ?? value.paragraphs ?? value.prayer ?? value.textAr ?? value.arabic ?? value.ar;
+  if (direct !== undefined) return contentFromValue(direct);
+  // API responses have used several wrappers over time. Do not silently
+  // render an empty card when a valid Arabic text is nested one level deeper.
+  return Object.entries(value)
+    .filter(([key]) => !['id', 'num', 'number', 'reference', 'ref', 'title', 'titleAr', 'name', 'type', 'kind', 'order'].includes(key))
+    .map(([, child]) => contentFromValue(child))
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 function sectionFromValue(value: unknown, type: AgpeyaSection['type'], order: number): AgpeyaSection | null {
