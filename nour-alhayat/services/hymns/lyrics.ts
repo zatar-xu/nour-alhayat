@@ -6,6 +6,9 @@ const LRCLIB_API = 'https://lrclib.net/api';
 const LYRICS_API = 'https://api.lyrics.ovh/v1';
 const BACKEND = (process.env.EXPO_PUBLIC_HYMNS_API_URL || '').replace(/\/$/, '');
 const CACHE_PREFIX = '@nour/hymns/lyrics-v2:';
+const NO_RESULT_TTL_MS = 15_000;
+const lyricsInFlight = new Map<string, Promise<HymnLyrics | null>>();
+const noResultUntil = new Map<string, number>();
 
 type LrclibRecord = { instrumental?: boolean; hasWordSync?: boolean; plainLyrics?: string | null; syncedLyrics?: string | null; lyricsfile?: string | null };
 type PlainRecord = { lyrics?: string };
@@ -44,7 +47,7 @@ function parseLyricsfile(raw: string): LyricLine[] {
   return lines.sort((a, b) => a.startMs - b.startMs);
 }
 
-function parseLrc(raw: string): LyricLine[] {
+export function parseLrc(raw: string): LyricLine[] {
   const entries: LyricLine[] = [];
   for (const row of raw.split(/\r?\n/)) {
     const match = row.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
@@ -108,7 +111,7 @@ async function fetchYoutubeCaptions(videoId: string): Promise<HymnLyrics | null>
 
 async function fetchLocalWhisper(videoId: string): Promise<HymnLyrics | null> {
   if (!BACKEND) return null;
-  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics/transcribe?videoId=${encodeURIComponent(videoId)}`, undefined, 10 * 60 * 1000).catch(() => null);
+  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics/transcribe?videoId=${encodeURIComponent(videoId)}`, undefined, 90_000).catch(() => null);
   if (!response?.ok) return null;
   const body = await response.json() as HymnLyrics;
   return body.lines?.length ? { ...body, source: 'whisper' } : null;
@@ -119,8 +122,11 @@ function score(candidate: Candidate): number {
   return candidate.priority + (lyrics.synced ? 100 : 0) + (lyrics.wordSynced ? 40 : 0) + Math.min(40, (lyrics.lines.length || lyrics.plainLyrics?.length || 0) / 20);
 }
 
-export async function getHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, options: { transcribe?: boolean } = {}): Promise<HymnLyrics | null> {
-  const transcribe = options.transcribe === true;
+export function normalizeHymnTitle(title: string): string {
+  return title.replace(/\[[^\]]+\]|\([^)]*(official|lyrics|video|ترنيمة)[^)]*\)/gi, '').trim();
+}
+
+async function loadHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, transcribe: boolean): Promise<HymnLyrics | null> {
   const cacheKey = `${CACHE_PREFIX}${input.videoId}`;
   const cached = await AsyncStorage.getItem(cacheKey);
   if (cached) {
@@ -129,7 +135,7 @@ export async function getHymnLyrics(input: { videoId: string; title: string; art
       if ((value.lines?.length || value.plainLyrics?.trim()) && (!transcribe || value.synced)) return { ...value, source: 'cache' };
     } catch { await AsyncStorage.removeItem(cacheKey); }
   }
-  const title = input.title.replace(/\[[^\]]+\]|\([^)]*(official|lyrics|video|ترنيمة)[^)]*\)/gi, '').trim();
+  const title = normalizeHymnTitle(input.title);
   const artist = input.artist?.trim() || 'Christian Hymn';
   const results = await Promise.allSettled([
     fetchLrclib(title, artist, input.durationSeconds).then((lyrics) => lyrics && ({ lyrics, priority: 60 })),
@@ -138,9 +144,6 @@ export async function getHymnLyrics(input: { videoId: string; title: string; art
   ]);
   const candidates = results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
   const current = candidates.sort((a, b) => score(b) - score(a))[0];
-  // Captions/plain indexes are useful, but for hymns we still ask the local
-  // Whisper service whenever the result is not synchronized. This prevents a
-  // weak public-index hit from suppressing the actual audio transcription.
   if (transcribe && (!current || !current.lyrics.synced)) {
     const whisper = await fetchLocalWhisper(input.videoId);
     if (whisper) candidates.push({ lyrics: whisper, priority: 75 });
@@ -151,4 +154,19 @@ export async function getHymnLyrics(input: { videoId: string; title: string; art
     await recordHymnLyrics(input.videoId, best);
   }
   return best;
+}
+
+export async function getHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, options: { transcribe?: boolean } = {}): Promise<HymnLyrics | null> {
+  const transcribe = options.transcribe === true;
+  const requestKey = `${input.videoId}:${transcribe ? 'transcribe' : 'index'}`;
+  const blockedUntil = noResultUntil.get(requestKey) ?? 0;
+  if (blockedUntil > Date.now()) return null;
+  const existing = lyricsInFlight.get(requestKey);
+  if (existing) return existing;
+  const request = loadHymnLyrics(input, transcribe).then((result) => {
+    if (!result) noResultUntil.set(requestKey, Date.now() + NO_RESULT_TTL_MS);
+    return result;
+  }).finally(() => lyricsInFlight.delete(requestKey));
+  lyricsInFlight.set(requestKey, request);
+  return request;
 }

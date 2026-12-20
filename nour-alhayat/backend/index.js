@@ -247,74 +247,114 @@ async function getYoutubeCaptionTrack(videoId) {
   return track?.base_url ? `${track.base_url}&fmt=vtt` : null;
 }
 
+const lyricsInFlight = new Map();
+const lyricsNegativeUntil = new Map();
+const CAPTION_TIMEOUT_MS = Number(process.env.LYRICS_CAPTION_TIMEOUT_MS || 20_000);
+const WHISPER_TIMEOUT_MS = Number(process.env.LYRICS_WHISPER_TIMEOUT_MS || 120_000);
+const NEGATIVE_LYRICS_TTL_MS = 15_000;
+
+function sharedLyricsRequest(kind, videoId, resolver) {
+  const key = `${kind}:${videoId}`;
+  const blockedUntil = lyricsNegativeUntil.get(key) || 0;
+  if (blockedUntil > Date.now()) return Promise.resolve(null);
+  const existing = lyricsInFlight.get(key);
+  if (existing) return existing;
+  const request = Promise.resolve().then(resolver).then((result) => {
+    if (!result) lyricsNegativeUntil.set(key, Date.now() + NEGATIVE_LYRICS_TTL_MS);
+    return result;
+  }).finally(() => lyricsInFlight.delete(key));
+  lyricsInFlight.set(key, request);
+  return request;
+}
+
+async function fetchTimed(url, init, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try { return await fetch(url, { ...init, signal: controller.signal }); }
+  finally { clearTimeout(timer); }
+}
+
+async function resolveCaptionLyrics(videoId) {
+  const cachedLyrics = await readPersistent('captions', videoId);
+  if (cachedLyrics?.lines?.length) return cachedLyrics;
+  const url = `https://www.youtube.com/watch?v=${videoId}`;
+  try {
+    const captionUrl = await Promise.race([
+      getYoutubeCaptionTrack(videoId),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('caption track timeout')), CAPTION_TIMEOUT_MS)),
+    ]);
+    if (captionUrl) {
+      const captionResponse = await fetchTimed(captionUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
+      if (captionResponse.ok) {
+        const lines = parseVtt(await captionResponse.text());
+        if (lines.length) return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
+      }
+    }
+  } catch (captionError) { console.warn('youtubei captions failed:', captionError.message); }
+  try {
+    const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: CAPTION_TIMEOUT_MS });
+    const track = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((item) => item?.url);
+    if (!track?.url) return null;
+    const captionResponse = await fetchTimed(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
+    if (!captionResponse.ok) return null;
+    const lines = parseVtt(await captionResponse.text());
+    if (!lines.length) return null;
+    return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
+  } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); return null; }
+}
+
 app.get('/api/lyrics', async (req, res) => {
   const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
-  const cachedLyrics = await readPersistent('captions', videoId);
-  if (cachedLyrics?.lines?.length) return res.json(cachedLyrics);
-  const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-lyrics-'));
-  const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
-    try {
-      const captionUrl = await getYoutubeCaptionTrack(videoId);
-      if (captionUrl) {
-        const captionResponse = await fetch(captionUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
-        if (captionResponse.ok) {
-          const lines = parseVtt(await captionResponse.text());
-          if (lines.length) { const result = { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') }; void writePersistent('captions', videoId, result); return res.json(result); }
-        }
-      }
-    } catch (captionError) { console.warn('youtubei captions failed:', captionError.message); }
-    try {
-      const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: 90000 });
-      const track = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((item) => item?.url);
-      if (track?.url) {
-        const captionResponse = await fetch(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } });
-        if (captionResponse.ok) {
-          const lines = parseVtt(await captionResponse.text());
-          if (lines.length) { const result = { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join('\n') }; void writePersistent('captions', videoId, result); return res.json(result); }
-        }
-      }
-    } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); }
-    res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
+    const result = await sharedLyricsRequest('captions', videoId, () => resolveCaptionLyrics(videoId));
+    if (!result) return res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
+    void writePersistent('captions', videoId, result);
+    return res.json(result);
   } catch (error) {
-    res.status(502).json({ error: error instanceof Error ? error.message : 'تعذر استخراج كلمات الفيديو' });
-  } finally {
-    await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    console.error('Lyrics captions error:', error);
+    return res.status(504).json({ error: 'انتهت مهلة استخراج كلمات الفيديو' });
   }
 });
 
-app.get('/api/lyrics/transcribe', async (req, res) => {
-  const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
-  if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
+async function resolveWhisperLyrics(videoId) {
   const cached = whisperCache.get(videoId) || await readPersistent('whisper', videoId);
-  if (cached) return res.json(cached);
+  if (cached?.lines?.length) return cached;
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'nour-whisper-'));
   const audioPath = path.join(directory, 'audio.mp3');
   const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
   try {
-    // Use the same resolver that already powers the working audio stream.
-    // This avoids depending on a Chrome profile inside the Railway container.
     try {
       const proxyUrl = `http://127.0.0.1:${port}/api/stream?url=${encodeURIComponent(videoUrl)}&type=audio`;
-      await execFileAsync('ffmpeg', ['-y', '-i', proxyUrl, '-vn', '-codec:a', 'libmp3lame', '-q:a', '5', audioPath], { maxBuffer: 1024 * 1024, timeout: 300000 });
+      await execFileAsync('ffmpeg', ['-y', '-i', proxyUrl, '-vn', '-codec:a', 'libmp3lame', '-q:a', '5', audioPath], { maxBuffer: 1024 * 1024, timeout: WHISPER_TIMEOUT_MS });
     } catch (streamError) {
       console.warn('Whisper stream conversion failed; trying yt-dlp download:', streamError.message);
-      await execFileAsync('python3', [ytdlpRunner, '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '5', '--output', path.join(directory, 'audio.%(ext)s'), videoUrl], { maxBuffer: 1024 * 1024, timeout: 300000 });
+      await execFileAsync('python3', [ytdlpRunner, '--extract-audio', '--audio-format', 'mp3', '--audio-quality', '5', '--output', path.join(directory, 'audio.%(ext)s'), videoUrl], { maxBuffer: 1024 * 1024, timeout: WHISPER_TIMEOUT_MS });
     }
     const files = await fs.promises.readdir(directory);
     const audioFile = files.find((file) => /\.(mp3|m4a|wav|webm)$/.test(file));
-    if (!audioFile) return res.status(502).json({ error: 'تعذر تجهيز الصوت للتحويل إلى نص' });
-    const { stdout } = await execFileAsync('python3', [whisperRunner, path.join(directory, audioFile)], { maxBuffer: 4 * 1024 * 1024, timeout: 600000 });
+    if (!audioFile) return null;
+    const { stdout } = await execFileAsync('python3', [whisperRunner, path.join(directory, audioFile)], { maxBuffer: 4 * 1024 * 1024, timeout: WHISPER_TIMEOUT_MS });
     const result = JSON.parse(stdout.trim());
-    if (!result.lines?.length) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
+    if (!result.lines?.length) return null;
     whisperCache.set(videoId, result);
     void writePersistent('whisper', videoId, result);
-    res.json(result);
+    return result;
+  } finally { await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => undefined); }
+}
+
+app.get('/api/lyrics/transcribe', async (req, res) => {
+  const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
+  if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
+  try {
+    const result = await sharedLyricsRequest('whisper', videoId, () => resolveWhisperLyrics(videoId));
+    if (!result) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
+    return res.json(result);
   } catch (error) {
     console.error('Local Whisper error:', error);
-    res.status(502).json({ error: error instanceof Error ? error.message : 'تعذر تشغيل Whisper المحلي' });
-  } finally { await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => undefined); }
+    const timedOut = error?.code === 'ETIMEDOUT' || /timeout/i.test(error?.message || '');
+    return res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'انتهت مهلة تحويل الصوت إلى كلمات' : 'تعذر تشغيل Whisper المحلي' });
+  }
 });
 
 app.post('/api/lyrics/ai', express.json({ limit: '32kb' }), async (req, res) => {
