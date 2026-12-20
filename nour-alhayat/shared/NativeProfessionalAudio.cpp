@@ -189,6 +189,7 @@ std::string NativeProfessionalAudio::getMasteringMetrics(jsi::Runtime&, double s
   const auto toDb = [](float value) { return value > 0.000001f ? 20.0f * std::log10(value) : -120.0f; };
   return "{\"rmsDb\":" + std::to_string(toDb(engine->lastRms())) +
       ",\"samplePeakDb\":" + std::to_string(toDb(engine->lastPeak())) +
+      ",\"truePeakApproxDb\":" + std::to_string(toDb(engine->truePeakApprox())) +
       ",\"momentaryLufs\":" + std::to_string(engine->momentaryLufs()) +
       ",\"integratedLufs\":" + std::to_string(engine->integratedLufs()) +
       ",\"clipping\":" + std::string(engine->clipping() ? "true" : "false") +

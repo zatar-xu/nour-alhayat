@@ -74,6 +74,8 @@ void MixerEngine::reset() noexcept {
   loudnessBlockSamples_ = 0;
   loudnessBlockCount_ = 0;
   loudnessBlocks_.fill(0.0f);
+  truePeakApprox_ = 0.0f;
+  previousSamples_.fill(0.0f);
   std::fill(spectrogram_.begin(), spectrogram_.end(), 0.0f);
   spectrogramFrame_ = 0;
   for (auto& filter : filters_) filter.reset();
@@ -267,6 +269,20 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   lastPeak_ = peak;
   lastRms_ = meterSamples > 0.0 ? static_cast<float>(std::sqrt(squareSum / meterSamples)) : 0.0f;
   clipping_ = peak >= 0.999f;
+  truePeakApprox_ = 0.0f;
+  for (int channel = 0; channel < numChannels; ++channel) {
+    const auto* data = buffer.getReadPointer(channel);
+    auto previous = previousSamples_[static_cast<std::size_t>(channel)];
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      const auto current = data[sample];
+      for (int step = 0; step <= 4; ++step) {
+        const auto interpolated = previous + (current - previous) * (static_cast<float>(step) / 4.0f);
+        truePeakApprox_ = std::max(truePeakApprox_, std::abs(interpolated));
+      }
+      previous = current;
+    }
+    previousSamples_[static_cast<std::size_t>(channel)] = previous;
+  }
   if (numChannels >= 2) {
     double ll = 0.0, rr = 0.0, lr = 0.0;
     const auto* left = buffer.getReadPointer(0);
