@@ -342,6 +342,12 @@ int main() {
   nour::audio::MixerEngine analyzerEngine;
   constexpr int analyzerBlock = 4800; // 100 ms at 48 kHz; stay within a typical realtime block.
   analyzerEngine.prepare(sampleRate, analyzerBlock, 2);
+  auto analyzerParameters = analyzerEngine.parameters();
+  analyzerParameters.compressorThresholdDb = -18.0f;
+  analyzerParameters.compressorRatio = 2.0f;
+  analyzerParameters.compressorAttackMs = 10.0f;
+  analyzerParameters.compressorReleaseMs = 100.0f;
+  analyzerEngine.setParameters(analyzerParameters);
   for (int block = 0; block < 32; ++block) {
     juce::AudioBuffer<float> analyzerBuffer(2, analyzerBlock);
     const auto amplitude = block < 16 ? 0.2f : 0.5f;
