@@ -1,6 +1,7 @@
 package com.doublesymmetry.trackplayer
 
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.C
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -17,7 +18,7 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   private val appBridgeTarget = runCatching { Class.forName("com.personal.nouralhayat.audio.NourPcmBridge").getField("INSTANCE").get(null) }.getOrNull()
 
   override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-    if (inputAudioFormat.encoding != AudioProcessor.AudioFormat.ENCODING_PCM_16BIT) {
+    if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
       format = AudioProcessor.AudioFormat.NOT_SET
       return format
     }
@@ -46,8 +47,10 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
       previousSample = sample
     }
     output.flip()
-    if (appBridge != null && appBridgeTarget != null) {
-      runCatching { appBridge.invoke(appBridgeTarget, output, output.remaining(), format.channelCount, format.sampleRate) }
+    appBridge?.let { method ->
+      appBridgeTarget?.let { target ->
+        runCatching { method.invoke(target, output, output.remaining(), format.channelCount, format.sampleRate) }
+      }
     }
   }
 
