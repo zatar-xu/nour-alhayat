@@ -91,6 +91,22 @@ struct RestorationParameters {
   float clipCeiling = 0.98f;
 };
 
+struct AdvancedProcessingParameters {
+  bool agcEnabled = false;
+  float agcTargetDb = -18.0f;
+  float agcMaxGainDb = 12.0f;
+  float agcAttackMs = 20.0f;
+  float agcReleaseMs = 250.0f;
+  bool upwardCompressionEnabled = false;
+  float upwardThresholdDb = -36.0f;
+  float upwardRatio = 2.0f;
+  float upwardMaxGainDb = 12.0f;
+  bool saturationEnabled = false;
+  int saturationMode = 0; // 0 soft clip, 1 tape, 2 tube
+  float saturationDrive = 1.0f;
+  float saturationMix = 0.0f;
+};
+
 struct MixerParameters {
   float inputGainDb = 0.0f;
   float outputGainDb = 0.0f;
@@ -133,6 +149,7 @@ struct MixerParameters {
   DynamicEqParameters dynamicEq{};
   TransientShaperParameters transientShaper{};
   RestorationParameters restoration{};
+  AdvancedProcessingParameters advanced{};
   std::array<EqBand, 4> eq{};
 };
 
@@ -195,6 +212,7 @@ class MixerEngine final {
   float transientSlowEnvelope_ = 0.0f;
   float restorationNoiseFloor_ = 0.0f;
   std::array<float, 2> restorationPrevious_{};
+  float agcGain_ = 1.0f;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   std::array<juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>, 3> delayTaps_{{
       juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000),

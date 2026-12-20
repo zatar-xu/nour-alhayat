@@ -44,6 +44,11 @@ class NativeProfessionalAudio final
   void setRestoration(jsi::Runtime& rt, double sessionId, bool noiseReduction, bool deClick,
                       bool deClip, double noiseThresholdDb, double reductionDb,
                       double clickThreshold, double clipCeiling);
+  void setAdvancedProcessing(jsi::Runtime& rt, double sessionId, bool agcEnabled, double agcTargetDb,
+                             double agcMaxGainDb, double agcAttackMs, double agcReleaseMs,
+                             bool upwardEnabled, double upwardThresholdDb, double upwardRatio,
+                             double upwardMaxGainDb, bool saturationEnabled, double saturationMode,
+                             double saturationDrive, double saturationMix);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

@@ -96,6 +96,7 @@ void MixerEngine::reset() noexcept {
   transientSlowEnvelope_ = 0.0f;
   restorationNoiseFloor_ = 0.0f;
   restorationPrevious_.fill(0.0f);
+  agcGain_ = 1.0f;
   auxBuffer_.clear();
   loudnessBuffer_.clear();
   loudnessHighPass_.reset();
@@ -200,6 +201,16 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.restoration.reductionDb = clampFinite(parameters_.restoration.reductionDb, 0.0f, 48.0f, 18.0f);
   parameters_.restoration.clickThreshold = clampFinite(parameters_.restoration.clickThreshold, 0.1f, 1.0f, 0.92f);
   parameters_.restoration.clipCeiling = clampFinite(parameters_.restoration.clipCeiling, 0.1f, 1.0f, 0.98f);
+  parameters_.advanced.agcTargetDb = clampFinite(parameters_.advanced.agcTargetDb, -36.0f, -3.0f, -18.0f);
+  parameters_.advanced.agcMaxGainDb = clampFinite(parameters_.advanced.agcMaxGainDb, 0.0f, 24.0f, 12.0f);
+  parameters_.advanced.agcAttackMs = clampFinite(parameters_.advanced.agcAttackMs, 1.0f, 2000.0f, 20.0f);
+  parameters_.advanced.agcReleaseMs = clampFinite(parameters_.advanced.agcReleaseMs, 5.0f, 5000.0f, 250.0f);
+  parameters_.advanced.upwardThresholdDb = clampFinite(parameters_.advanced.upwardThresholdDb, -80.0f, -1.0f, -36.0f);
+  parameters_.advanced.upwardRatio = clampFinite(parameters_.advanced.upwardRatio, 1.0f, 20.0f, 2.0f);
+  parameters_.advanced.upwardMaxGainDb = clampFinite(parameters_.advanced.upwardMaxGainDb, 0.0f, 24.0f, 12.0f);
+  parameters_.advanced.saturationMode = std::clamp(parameters_.advanced.saturationMode, 0, 2);
+  parameters_.advanced.saturationDrive = clampFinite(parameters_.advanced.saturationDrive, 0.1f, 8.0f, 1.0f);
+  parameters_.advanced.saturationMix = clampFinite(parameters_.advanced.saturationMix, 0.0f, 1.0f, 0.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -272,6 +283,31 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   juce::dsp::ProcessContextReplacing<float> context(block);
   context.isBypassed = false;
   inputGain_.process(context);
+
+  if (parameters_.advanced.agcEnabled || parameters_.advanced.upwardCompressionEnabled) {
+    const auto attack = std::exp(-1.0f / (parameters_.advanced.agcAttackMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto release = std::exp(-1.0f / (parameters_.advanced.agcReleaseMs * 0.001f * static_cast<float>(sampleRate_)));
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      float peak = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel)
+        peak = std::max(peak, std::abs(buffer.getSample(channel, sample)));
+      const auto levelDb = juce::Decibels::gainToDecibels(std::max(peak, 1.0e-8f));
+      float desiredDb = 0.0f;
+      if (parameters_.advanced.agcEnabled)
+        desiredDb = std::clamp(parameters_.advanced.agcTargetDb - levelDb,
+                               -12.0f, parameters_.advanced.agcMaxGainDb);
+      if (parameters_.advanced.upwardCompressionEnabled && levelDb < parameters_.advanced.upwardThresholdDb) {
+        desiredDb += std::min(parameters_.advanced.upwardMaxGainDb,
+                              (parameters_.advanced.upwardThresholdDb - levelDb) *
+                                  (parameters_.advanced.upwardRatio - 1.0f) / parameters_.advanced.upwardRatio);
+      }
+      const auto target = juce::Decibels::decibelsToGain(desiredDb);
+      const auto coefficient = target < agcGain_ ? attack : release;
+      agcGain_ = coefficient * agcGain_ + (1.0f - coefficient) * target;
+      for (int channel = 0; channel < numChannels; ++channel)
+        buffer.setSample(channel, sample, buffer.getSample(channel, sample) * agcGain_);
+    }
+  }
 
   // A linked envelope keeps stereo channels from shifting independently. The
   // detector and gain smoothing are sample based and allocation free, making
@@ -446,6 +482,29 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
           value = std::tanh(value / parameters_.restoration.clipCeiling) * parameters_.restoration.clipCeiling;
         buffer.setSample(channel, sample, value);
         restorationPrevious_[static_cast<std::size_t>(channel)] = value;
+      }
+    }
+  }
+
+  if (parameters_.advanced.saturationEnabled && parameters_.advanced.saturationMix > 0.0f) {
+    const auto drive = parameters_.advanced.saturationDrive;
+    const auto mix = parameters_.advanced.saturationMix;
+    for (int channel = 0; channel < numChannels; ++channel) {
+      auto* data = buffer.getWritePointer(channel);
+      for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto dry = data[sample];
+        const auto driven = dry * drive;
+        float wet = 0.0f;
+        if (parameters_.advanced.saturationMode == 1) {
+          // Tape-like asymmetric soft saturation with bounded output.
+          wet = std::tanh(driven) + 0.08f * std::sin(driven * 2.0f);
+        } else if (parameters_.advanced.saturationMode == 2) {
+          // Tube-like even-harmonic contribution, kept below unity.
+          wet = std::tanh(driven) + 0.12f * driven * driven * (driven >= 0.0f ? 1.0f : -1.0f);
+        } else {
+          wet = std::tanh(driven);
+        }
+        data[sample] = dry * (1.0f - mix) + wet * mix;
       }
     }
   }

@@ -216,6 +216,33 @@ void NativeProfessionalAudio::setRestoration(jsi::Runtime&, double sessionId, bo
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setAdvancedProcessing(jsi::Runtime&, double sessionId, bool agcEnabled,
+                                                     double agcTargetDb, double agcMaxGainDb,
+                                                     double agcAttackMs, double agcReleaseMs,
+                                                     bool upwardEnabled, double upwardThresholdDb,
+                                                     double upwardRatio, double upwardMaxGainDb,
+                                                     bool saturationEnabled, double saturationMode,
+                                                     double saturationDrive, double saturationMix) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.advanced.agcEnabled = agcEnabled;
+  parameters.advanced.agcTargetDb = static_cast<float>(agcTargetDb);
+  parameters.advanced.agcMaxGainDb = static_cast<float>(agcMaxGainDb);
+  parameters.advanced.agcAttackMs = static_cast<float>(agcAttackMs);
+  parameters.advanced.agcReleaseMs = static_cast<float>(agcReleaseMs);
+  parameters.advanced.upwardCompressionEnabled = upwardEnabled;
+  parameters.advanced.upwardThresholdDb = static_cast<float>(upwardThresholdDb);
+  parameters.advanced.upwardRatio = static_cast<float>(upwardRatio);
+  parameters.advanced.upwardMaxGainDb = static_cast<float>(upwardMaxGainDb);
+  parameters.advanced.saturationEnabled = saturationEnabled;
+  parameters.advanced.saturationMode = static_cast<int>(saturationMode);
+  parameters.advanced.saturationDrive = static_cast<float>(saturationDrive);
+  parameters.advanced.saturationMix = static_cast<float>(saturationMix);
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);
