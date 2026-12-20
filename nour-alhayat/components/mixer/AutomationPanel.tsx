@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '@/components/ui/AppText';
 import { useTheme } from '@/providers/ThemeProvider';
-import type { AutomationLane, AutomationPoint } from '@/services/mixer/automation';
+import { addAutomationPoint, removeAutomationPoint, updateAutomationPoint, type AutomationLane, type AutomationPoint } from '@/services/mixer/automation';
 
 type AutomationPanelProps = {
   lane: AutomationLane;
@@ -17,11 +17,8 @@ const formatTime = (timeMs: number) => `${(timeMs / 1000).toFixed(1)}s`;
 function AutomationPanel({ lane, enabled, onToggle, onChange }: AutomationPanelProps) {
   const { theme } = useTheme();
 
-  const updatePoint = useCallback((index: number, delta: number) => {
-    const points = lane.points.map((point, pointIndex) => pointIndex === index
-      ? { ...point, value: Math.max(0, Math.min(1, Number((point.value + delta).toFixed(2)))) }
-      : point);
-    onChange({ ...lane, points });
+  const updatePoint = useCallback((index: number, patch: Partial<AutomationPoint>) => {
+    onChange(updateAutomationPoint(lane, index, patch));
   }, [lane, onChange]);
 
   const reset = useCallback(() => {
@@ -51,14 +48,16 @@ function AutomationPanel({ lane, enabled, onToggle, onChange }: AutomationPanelP
               <View style={{ height: '100%', width: `${point.value * 100}%`, backgroundColor: enabled ? '#22C55E' : theme.colors.textTertiary }} />
             </View>
             <AppText variant="caption" style={{ width: 42, textAlign: 'center' }}>{Math.round(point.value * 100)}%</AppText>
-            <Pressable accessibilityRole="button" accessibilityLabel={`خفض النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, -0.05)} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="remove-circle-outline" size={22} color={theme.colors.textSecondary} /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`رفع النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, 0.05)} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="add-circle-outline" size={22} color={theme.colors.primary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`خفض النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, {value: point.value - 0.05})} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="remove-circle-outline" size={22} color={theme.colors.textSecondary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`رفع النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, {value: point.value + 0.05})} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="add-circle-outline" size={22} color={theme.colors.primary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`تقديم النقطة ${index + 1} نصف ثانية`} hitSlop={8} onPress={() => updatePoint(index, {timeMs: point.timeMs + 500})} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="arrow-forward-circle-outline" size={22} color={theme.colors.primary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`حذف النقطة ${index + 1}`} hitSlop={8} disabled={lane.points.length <= 1} onPress={() => onChange(removeAutomationPoint(lane, index))} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center', opacity: lane.points.length <= 1 ? 0.35 : 1 }}><Ionicons name="trash-outline" size={20} color="#EF4444" /></Pressable>
           </View>
         ))}
       </View>
       <View style={{ marginTop: 10, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' }}>
         <AppText variant="caption" color="tertiary">تغيير تدريجي بين النقاط</AppText>
-        <Pressable accessibilityRole="button" accessibilityLabel="إعادة ضبط نقاط الأتمتة" onPress={reset} style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 10, backgroundColor: theme.colors.surfaceElevated, justifyContent: 'center' }}><AppText variant="caption" style={{ color: theme.colors.primary }}>إعادة الضبط</AppText></Pressable>
+        <View style={{ flexDirection: 'row-reverse', gap: 8 }}><Pressable accessibilityRole="button" accessibilityLabel="إضافة نقطة أتمتة جديدة" onPress={() => onChange(addAutomationPoint(lane))} style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 10, backgroundColor: theme.colors.primary, justifyContent: 'center' }}><AppText variant="caption" style={{ color: theme.colors.surface }}>إضافة نقطة</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel="إعادة ضبط نقاط الأتمتة" onPress={reset} style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 10, backgroundColor: theme.colors.surfaceElevated, justifyContent: 'center' }}><AppText variant="caption" style={{ color: theme.colors.primary }}>إعادة الضبط</AppText></Pressable></View>
       </View>
     </View>
   );
