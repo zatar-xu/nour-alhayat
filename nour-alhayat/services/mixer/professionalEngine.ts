@@ -26,6 +26,7 @@ export class ProfessionalMixerSession {
     const frequencies = [100, 500, 2000, 8000];
     fx.eq.forEach((gain, index) => this.native.setEqBand(this.id, index, frequencies[index] ?? 1000, gain, 0.707, gain !== 0));
   }
+  setEqBandAdvanced(bandIndex: number, frequencyHz: number, gainDb: number, q: number, enabled: boolean, filterType: number): void { this.native.setEqBandAdvanced(this.id, bandIndex, frequencyHz, gainDb, q, enabled, filterType); }
 
   setNoiseGate(config: {enabled: boolean; thresholdDb: number; attackMs: number; holdMs: number; releaseMs: number; rangeDb: number}): void { this.native.setNoiseGate(this.id, config.enabled, config.thresholdDb, config.attackMs, config.holdMs, config.releaseMs, config.rangeDb); }
   setExpander(config: {enabled: boolean; thresholdDb: number; ratio: number; attackMs: number; releaseMs: number; rangeDb: number}): void { this.native.setExpander(this.id, config.enabled, config.thresholdDb, config.ratio, config.attackMs, config.releaseMs, config.rangeDb); }

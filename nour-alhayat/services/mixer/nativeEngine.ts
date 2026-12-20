@@ -5,6 +5,7 @@ export interface ProfessionalAudioNative {
   createSession(sampleRate: number, blockSize: number, channels: number): number;
   setCoreParameters(sessionId: number, inputGainDb: number, outputGainDb: number, pan: number, limiterCeilingDb: number, limiterReleaseMs: number, bypass: boolean): void;
   setEqBand(sessionId: number, bandIndex: number, frequencyHz: number, gainDb: number, q: number, enabled: boolean): void;
+  setEqBandAdvanced(sessionId: number, bandIndex: number, frequencyHz: number, gainDb: number, q: number, enabled: boolean, filterType: number): void;
   setDynamics(sessionId: number, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number): void;
   setNoiseGate(sessionId: number, enabled: boolean, thresholdDb: number, attackMs: number, holdMs: number, releaseMs: number, rangeDb: number): void;
   setExpander(sessionId: number, enabled: boolean, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number, rangeDb: number): void;

@@ -13,6 +13,7 @@ struct EqBand {
   float gainDb = 0.0f;
   float q = 0.707f;
   bool enabled = false;
+  int filterType = 0; // 0 peak, 1 low shelf, 2 high shelf, 3 high pass, 4 low pass, 5 notch, 6 band pass
 };
 
 // Dynamics controls are intentionally separate from the compressor controls.
@@ -150,7 +151,7 @@ struct MixerParameters {
   TransientShaperParameters transientShaper{};
   RestorationParameters restoration{};
   AdvancedProcessingParameters advanced{};
-  std::array<EqBand, 4> eq{};
+  std::array<EqBand, 31> eq{};
 };
 
 class MixerEngine final {
@@ -195,7 +196,7 @@ class MixerEngine final {
   MixerParameters parameters_{};
   juce::dsp::Gain<float> inputGain_;
   juce::dsp::Gain<float> outputGain_;
-  std::array<Filter, 4> filters_{};
+  std::array<Filter, 31> filters_{};
   juce::dsp::Limiter<float> limiter_;
   juce::dsp::Compressor<float> compressor_;
   float dynamicsEnvelope_ = 0.0f;

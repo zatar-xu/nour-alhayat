@@ -20,6 +20,7 @@ export interface Spec extends TurboModule {
     q: number,
     enabled: boolean,
   ) => void;
+  readonly setEqBandAdvanced: (sessionId: number, bandIndex: number, frequencyHz: number, gainDb: number, q: number, enabled: boolean, filterType: number) => void;
   readonly setDynamics: (
     sessionId: number,
     thresholdDb: number,

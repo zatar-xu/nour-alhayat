@@ -14,6 +14,7 @@ const tests = [
   'services/mixer/presets.validation.test.ts',
   'services/mixer/presets.factory.test.ts',
   'services/mixer/routing.test.ts',
+  'services/mixer/routing.graph.test.ts',
   'services/storage/hymnManifest.test.ts',
 ];
 

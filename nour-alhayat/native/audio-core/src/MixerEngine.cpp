@@ -267,7 +267,16 @@ void MixerEngine::updateFilters() {
   for (std::size_t i = 0; i < filters_.size(); ++i) {
     const auto& band = parameters_.eq[i];
     const auto gain = band.enabled ? juce::Decibels::decibelsToGain(band.gainDb) : 1.0f;
-    auto coefficients = Coefficients::makePeakFilter(sampleRate_, band.frequencyHz, band.q, gain);
+    Coefficients::Ptr coefficients;
+    switch (band.filterType) {
+      case 1: coefficients = Coefficients::makeLowShelf(sampleRate_, band.frequencyHz, band.q, gain); break;
+      case 2: coefficients = Coefficients::makeHighShelf(sampleRate_, band.frequencyHz, band.q, gain); break;
+      case 3: coefficients = Coefficients::makeHighPass(sampleRate_, band.frequencyHz, band.q); break;
+      case 4: coefficients = Coefficients::makeLowPass(sampleRate_, band.frequencyHz, band.q); break;
+      case 5: coefficients = Coefficients::makeNotch(sampleRate_, band.frequencyHz, band.q); break;
+      case 6: coefficients = Coefficients::makeBandPass(sampleRate_, band.frequencyHz, band.q); break;
+      default: coefficients = Coefficients::makePeakFilter(sampleRate_, band.frequencyHz, band.q, gain); break;
+    }
     filters_[i].coefficients = coefficients;
   }
 }

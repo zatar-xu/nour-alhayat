@@ -84,10 +84,27 @@ void NativeProfessionalAudio::setEqBand(jsi::Runtime&, double sessionId, double 
   if (!std::isfinite(bandIndex) || std::floor(bandIndex) != bandIndex)
     throw std::out_of_range("EQ band must be an integer");
   const auto index = static_cast<int>(bandIndex);
-  if (index < 0 || index >= 4) throw std::out_of_range("EQ band must be between 0 and 3");
+  if (index < 0 || index >= 31) throw std::out_of_range("EQ band must be between 0 and 30");
   auto parameters = engine->parameters();
   parameters.eq[static_cast<std::size_t>(index)] = {
       static_cast<float>(frequencyHz), static_cast<float>(gainDb), static_cast<float>(q), enabled};
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setEqBandAdvanced(jsi::Runtime&, double sessionId, double bandIndex,
+                                                 double frequencyHz, double gainDb, double q,
+                                                 bool enabled, double filterType) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  if (!std::isfinite(bandIndex) || std::floor(bandIndex) != bandIndex)
+    throw std::out_of_range("EQ band must be an integer");
+  const auto index = static_cast<int>(bandIndex);
+  if (index < 0 || index >= 31) throw std::out_of_range("EQ band must be between 0 and 30");
+  auto parameters = engine->parameters();
+  parameters.eq[static_cast<std::size_t>(index)] = {
+      static_cast<float>(frequencyHz), static_cast<float>(gainDb), static_cast<float>(q), enabled,
+      std::clamp(static_cast<int>(filterType), 0, 6)};
   engine->setParameters(parameters);
 }
 
