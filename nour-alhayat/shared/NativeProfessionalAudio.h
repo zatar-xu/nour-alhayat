@@ -28,6 +28,14 @@ class NativeProfessionalAudio final
                    double attackMs, double releaseMs);
   void setNoiseGate(jsi::Runtime& rt, double sessionId, bool enabled, double thresholdDb, double attackMs, double holdMs, double releaseMs, double rangeDb);
   void setExpander(jsi::Runtime& rt, double sessionId, bool enabled, double thresholdDb, double ratio, double attackMs, double releaseMs, double rangeDb);
+  void setMultibandCompressor(jsi::Runtime& rt, double sessionId, bool enabled,
+                              double lowCrossoverHz, double highCrossoverHz,
+                              double lowThresholdDb, double midThresholdDb, double highThresholdDb,
+                              double lowRatio, double midRatio, double highRatio,
+                              double attackMs, double releaseMs, double makeupGainDb);
+  void setDeEsser(jsi::Runtime& rt, double sessionId, bool enabled, double frequencyHz,
+                 double q, double thresholdDb, double reductionDb, double attackMs,
+                 double releaseMs);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

@@ -36,6 +36,27 @@ struct ExpanderParameters {
   float rangeDb = -80.0f;
 };
 
+struct MultibandCompressorParameters {
+  bool enabled = false;
+  float lowCrossoverHz = 160.0f;
+  float highCrossoverHz = 4000.0f;
+  std::array<float, 3> thresholdDb{-18.0f, -18.0f, -18.0f};
+  std::array<float, 3> ratio{2.0f, 2.0f, 2.0f};
+  float attackMs = 10.0f;
+  float releaseMs = 120.0f;
+  float makeupGainDb = 0.0f;
+};
+
+struct DeEsserParameters {
+  bool enabled = false;
+  float frequencyHz = 6500.0f;
+  float q = 2.0f;
+  float thresholdDb = -24.0f;
+  float reductionDb = 12.0f;
+  float attackMs = 1.0f;
+  float releaseMs = 80.0f;
+};
+
 struct MixerParameters {
   float inputGainDb = 0.0f;
   float outputGainDb = 0.0f;
@@ -63,6 +84,8 @@ struct MixerParameters {
   bool bypass = false;
   NoiseGateParameters noiseGate{};
   ExpanderParameters expander{};
+  MultibandCompressorParameters multibandCompressor{};
+  DeEsserParameters deEsser{};
   std::array<EqBand, 4> eq{};
 };
 
@@ -95,6 +118,7 @@ class MixerEngine final {
 
   void updateFilters();
   static float clampFinite(float value, float low, float high, float fallback) noexcept;
+  void updateDynamicsFilters();
 
   double sampleRate_ = 44100.0;
   int channels_ = 2;
@@ -107,6 +131,11 @@ class MixerEngine final {
   float dynamicsEnvelope_ = 0.0f;
   float gateGain_ = 1.0f;
   int gateHoldSamples_ = 0;
+  std::array<std::array<Filter, 2>, 4> multibandFilters_{};
+  std::array<juce::dsp::Compressor<float>, 3> multibandCompressors_{};
+  std::array<juce::AudioBuffer<float>, 3> multibandBuffers_{};
+  Filter deEsserFilter_[2];
+  float deEsserEnvelope_ = 0.0f;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   juce::dsp::Reverb reverb_;
   juce::dsp::Chorus<float> chorus_;

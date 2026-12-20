@@ -129,6 +129,43 @@ void NativeProfessionalAudio::setExpander(jsi::Runtime&, double sessionId, bool 
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setMultibandCompressor(jsi::Runtime&, double sessionId, bool enabled,
+                                                     double lowCrossoverHz, double highCrossoverHz,
+                                                     double lowThresholdDb, double midThresholdDb, double highThresholdDb,
+                                                     double lowRatio, double midRatio, double highRatio,
+                                                     double attackMs, double releaseMs, double makeupGainDb) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.multibandCompressor.enabled = enabled;
+  parameters.multibandCompressor.lowCrossoverHz = static_cast<float>(lowCrossoverHz);
+  parameters.multibandCompressor.highCrossoverHz = static_cast<float>(highCrossoverHz);
+  parameters.multibandCompressor.thresholdDb = {static_cast<float>(lowThresholdDb), static_cast<float>(midThresholdDb), static_cast<float>(highThresholdDb)};
+  parameters.multibandCompressor.ratio = {static_cast<float>(lowRatio), static_cast<float>(midRatio), static_cast<float>(highRatio)};
+  parameters.multibandCompressor.attackMs = static_cast<float>(attackMs);
+  parameters.multibandCompressor.releaseMs = static_cast<float>(releaseMs);
+  parameters.multibandCompressor.makeupGainDb = static_cast<float>(makeupGainDb);
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setDeEsser(jsi::Runtime&, double sessionId, bool enabled, double frequencyHz,
+                                         double q, double thresholdDb, double reductionDb, double attackMs,
+                                         double releaseMs) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.deEsser.enabled = enabled;
+  parameters.deEsser.frequencyHz = static_cast<float>(frequencyHz);
+  parameters.deEsser.q = static_cast<float>(q);
+  parameters.deEsser.thresholdDb = static_cast<float>(thresholdDb);
+  parameters.deEsser.reductionDb = static_cast<float>(reductionDb);
+  parameters.deEsser.attackMs = static_cast<float>(attackMs);
+  parameters.deEsser.releaseMs = static_cast<float>(releaseMs);
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

@@ -35,6 +35,12 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   chorus_.prepare(spec);
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
   loudnessBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
+  for (auto& band : multibandBuffers_)
+    band.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
+  for (auto& band : multibandCompressors_) band.prepare(spec);
+  for (auto& channelFilters : multibandFilters_)
+    for (auto& filter : channelFilters) filter.prepare(spec);
+  for (auto& filter : deEsserFilter_) filter.prepare(spec);
   loudnessHighPass_.prepare(spec);
   loudnessShelf_.prepare(spec);
   loudnessHighPass_.coefficients = Coefficients::makeHighPass(sampleRate_, 60.0, 0.707);
@@ -61,6 +67,11 @@ void MixerEngine::reset() noexcept {
   delayLine_.reset();
   reverb_.reset();
   chorus_.reset();
+  for (auto& band : multibandCompressors_) band.reset();
+  for (auto& channelFilters : multibandFilters_)
+    for (auto& filter : channelFilters) filter.reset();
+  for (auto& filter : deEsserFilter_) filter.reset();
+  deEsserEnvelope_ = 0.0f;
   auxBuffer_.clear();
   loudnessBuffer_.clear();
   loudnessHighPass_.reset();
@@ -120,6 +131,23 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.expander.attackMs = clampFinite(parameters_.expander.attackMs, 0.01f, 2000.0f, 1.0f);
   parameters_.expander.releaseMs = clampFinite(parameters_.expander.releaseMs, 0.01f, 5000.0f, 100.0f);
   parameters_.expander.rangeDb = clampFinite(parameters_.expander.rangeDb, kMinDynamicsRangeDb, 0.0f, -80.0f);
+  parameters_.multibandCompressor.lowCrossoverHz = clampFinite(parameters_.multibandCompressor.lowCrossoverHz, 40.0f, 1000.0f, 160.0f);
+  parameters_.multibandCompressor.highCrossoverHz = clampFinite(parameters_.multibandCompressor.highCrossoverHz, 1000.0f, 18000.0f, 4000.0f);
+  if (parameters_.multibandCompressor.highCrossoverHz <= parameters_.multibandCompressor.lowCrossoverHz + 100.0f)
+    parameters_.multibandCompressor.highCrossoverHz = std::min(18000.0f, parameters_.multibandCompressor.lowCrossoverHz + 100.0f);
+  for (auto& threshold : parameters_.multibandCompressor.thresholdDb)
+    threshold = clampFinite(threshold, -60.0f, 0.0f, -18.0f);
+  for (auto& ratio : parameters_.multibandCompressor.ratio)
+    ratio = clampFinite(ratio, 1.0f, 20.0f, 2.0f);
+  parameters_.multibandCompressor.attackMs = clampFinite(parameters_.multibandCompressor.attackMs, 0.1f, 200.0f, 10.0f);
+  parameters_.multibandCompressor.releaseMs = clampFinite(parameters_.multibandCompressor.releaseMs, 1.0f, 2000.0f, 120.0f);
+  parameters_.multibandCompressor.makeupGainDb = clampFinite(parameters_.multibandCompressor.makeupGainDb, -12.0f, 12.0f, 0.0f);
+  parameters_.deEsser.frequencyHz = clampFinite(parameters_.deEsser.frequencyHz, 2000.0f, 16000.0f, 6500.0f);
+  parameters_.deEsser.q = clampFinite(parameters_.deEsser.q, 0.3f, 12.0f, 2.0f);
+  parameters_.deEsser.thresholdDb = clampFinite(parameters_.deEsser.thresholdDb, -60.0f, 0.0f, -24.0f);
+  parameters_.deEsser.reductionDb = clampFinite(parameters_.deEsser.reductionDb, 0.0f, 24.0f, 12.0f);
+  parameters_.deEsser.attackMs = clampFinite(parameters_.deEsser.attackMs, 0.1f, 100.0f, 1.0f);
+  parameters_.deEsser.releaseMs = clampFinite(parameters_.deEsser.releaseMs, 1.0f, 1000.0f, 80.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -140,7 +168,29 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   chorus_.setRate(parameters_.chorusRateHz);
   chorus_.setDepth(parameters_.chorusDepth);
   chorus_.setMix(parameters_.chorusMix);
+  for (std::size_t band = 0; band < multibandCompressors_.size(); ++band) {
+    multibandCompressors_[band].setThreshold(parameters_.multibandCompressor.thresholdDb[band]);
+    multibandCompressors_[band].setRatio(parameters_.multibandCompressor.ratio[band]);
+    multibandCompressors_[band].setAttack(parameters_.multibandCompressor.attackMs);
+    multibandCompressors_[band].setRelease(parameters_.multibandCompressor.releaseMs);
+  }
+  updateDynamicsFilters();
   updateFilters();
+}
+
+void MixerEngine::updateDynamicsFilters() {
+  const auto low = parameters_.multibandCompressor.lowCrossoverHz;
+  const auto high = parameters_.multibandCompressor.highCrossoverHz;
+  const auto nyquist = static_cast<float>(sampleRate_ * 0.49);
+  const auto safeLow = std::clamp(low, 40.0f, nyquist - 200.0f);
+  const auto safeHigh = std::clamp(high, safeLow + 100.0f, nyquist);
+  for (int channel = 0; channel < 2; ++channel) {
+    multibandFilters_[0][channel].coefficients = Coefficients::makeLowPass(sampleRate_, safeLow);
+    multibandFilters_[1][channel].coefficients = Coefficients::makeHighPass(sampleRate_, safeLow);
+    multibandFilters_[2][channel].coefficients = Coefficients::makeLowPass(sampleRate_, safeHigh);
+    multibandFilters_[3][channel].coefficients = Coefficients::makeHighPass(sampleRate_, safeHigh);
+    deEsserFilter_[channel].coefficients = Coefficients::makeBandPass(sampleRate_, parameters_.deEsser.frequencyHz, parameters_.deEsser.q);
+  }
 }
 
 void MixerEngine::updateFilters() {
@@ -225,6 +275,49 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     if (parameters_.eq[i].enabled) filters_[i].process(context);
   }
   compressor_.process(context);
+  if (parameters_.multibandCompressor.enabled) {
+    const auto samples = buffer.getNumSamples();
+    for (int sample = 0; sample < samples; ++sample) {
+      for (int channel = 0; channel < numChannels; ++channel) {
+        const auto input = buffer.getSample(channel, sample);
+        const auto low = multibandFilters_[0][channel].processSample(input);
+        const auto high = multibandFilters_[3][channel].processSample(input);
+        const auto mid = multibandFilters_[2][channel].processSample(
+            multibandFilters_[1][channel].processSample(input));
+        multibandBuffers_[0].setSample(channel, sample, low);
+        multibandBuffers_[1].setSample(channel, sample, mid);
+        multibandBuffers_[2].setSample(channel, sample, high);
+      }
+    }
+    for (auto& band : multibandBuffers_) {
+      juce::dsp::AudioBlock<float> bandBlock(band.getArrayOfWritePointers(), static_cast<size_t>(numChannels), static_cast<size_t>(samples));
+      juce::dsp::ProcessContextReplacing<float> bandContext(bandBlock);
+      multibandCompressors_[&band - multibandBuffers_.data()].process(bandContext);
+    }
+    const auto makeup = juce::Decibels::decibelsToGain(parameters_.multibandCompressor.makeupGainDb);
+    for (int channel = 0; channel < numChannels; ++channel)
+      for (int sample = 0; sample < samples; ++sample)
+        buffer.setSample(channel, sample, makeup * (multibandBuffers_[0].getSample(channel, sample) +
+            multibandBuffers_[1].getSample(channel, sample) + multibandBuffers_[2].getSample(channel, sample)));
+  }
+  if (parameters_.deEsser.enabled) {
+    const auto attack = std::exp(-1.0f / (parameters_.deEsser.attackMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto release = std::exp(-1.0f / (parameters_.deEsser.releaseMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto maxReduction = juce::Decibels::decibelsToGain(-parameters_.deEsser.reductionDb);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      float sibilant = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel)
+        sibilant = std::max(sibilant, std::abs(deEsserFilter_[channel].processSample(buffer.getSample(channel, sample))));
+      const auto coefficient = sibilant > deEsserEnvelope_ ? attack : release;
+      deEsserEnvelope_ = coefficient * deEsserEnvelope_ + (1.0f - coefficient) * sibilant;
+      const auto levelDb = juce::Decibels::gainToDecibels(std::max(deEsserEnvelope_, 1.0e-8f));
+      const auto reduction = levelDb > parameters_.deEsser.thresholdDb
+          ? std::clamp(juce::Decibels::decibelsToGain(-(levelDb - parameters_.deEsser.thresholdDb)), maxReduction, 1.0f)
+          : 1.0f;
+      for (int channel = 0; channel < numChannels; ++channel)
+        buffer.setSample(channel, sample, buffer.getSample(channel, sample) * reduction);
+    }
+  }
   chorus_.process(context);
 
   if (parameters_.auxSendDb > -59.9f) {

@@ -29,6 +29,8 @@ export interface Spec extends TurboModule {
   ) => void;
   readonly setNoiseGate: (sessionId: number, enabled: boolean, thresholdDb: number, attackMs: number, holdMs: number, releaseMs: number, rangeDb: number) => void;
   readonly setExpander: (sessionId: number, enabled: boolean, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number, rangeDb: number) => void;
+  readonly setMultibandCompressor: (sessionId: number, enabled: boolean, lowCrossoverHz: number, highCrossoverHz: number, lowThresholdDb: number, midThresholdDb: number, highThresholdDb: number, lowRatio: number, midRatio: number, highRatio: number, attackMs: number, releaseMs: number, makeupGainDb: number) => void;
+  readonly setDeEsser: (sessionId: number, enabled: boolean, frequencyHz: number, q: number, thresholdDb: number, reductionDb: number, attackMs: number, releaseMs: number) => void;
   readonly setDelay: (
     sessionId: number,
     timeMs: number,

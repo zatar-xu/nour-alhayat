@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <vector>
 
 namespace {
 bool near(float actual, float expected, float tolerance) {
@@ -88,6 +89,65 @@ int main() {
   expanderEngine.process(expanded);
   if (!(expanded.getSample(0, 1023) > 0.0f && expanded.getSample(0, 1023) < 0.01f)) return 7;
 
-  std::cout << "MixerEngine vertical slice passed; peak=" << peak << '\n';
+  // Multiband compressor: processing must alter a deterministic broadband
+  // signal, while keeping all samples finite and the stereo channels linked.
+  juce::AudioBuffer<float> broadband(2, samples);
+  for (int sample = 0; sample < samples; ++sample) {
+    const auto t = static_cast<double>(sample) / sampleRate;
+    const auto value = static_cast<float>(0.5 * std::sin(2.0 * juce::MathConstants<double>::pi * 120.0 * t) +
+                                         0.35 * std::sin(2.0 * juce::MathConstants<double>::pi * 1200.0 * t) +
+                                         0.25 * std::sin(2.0 * juce::MathConstants<double>::pi * 7000.0 * t));
+    broadband.setSample(0, sample, value);
+    broadband.setSample(1, sample, value);
+  }
+  const auto broadbandInput = broadband;
+  nour::audio::MixerEngine multibandEngine;
+  multibandEngine.prepare(sampleRate, samples, 2);
+  auto multibandParameters = multibandEngine.parameters();
+  multibandParameters.multibandCompressor.enabled = true;
+  multibandParameters.multibandCompressor.lowCrossoverHz = 180.0f;
+  multibandParameters.multibandCompressor.highCrossoverHz = 3500.0f;
+  multibandParameters.multibandCompressor.thresholdDb = {-30.0f, -30.0f, -30.0f};
+  multibandParameters.multibandCompressor.ratio = {8.0f, 6.0f, 4.0f};
+  multibandParameters.multibandCompressor.attackMs = 0.1f;
+  multibandParameters.multibandCompressor.releaseMs = 20.0f;
+  multibandEngine.setParameters(multibandParameters);
+  multibandEngine.process(broadband);
+  float multibandDifference = 0.0f;
+  for (int sample = 0; sample < samples; ++sample) {
+    multibandDifference += std::abs(broadband.getSample(0, sample) - broadbandInput.getSample(0, sample));
+    if (!std::isfinite(broadband.getSample(0, sample)) ||
+        !near(broadband.getSample(0, sample), broadband.getSample(1, sample), 0.0001f)) return 8;
+  }
+  if (!(multibandDifference > 0.1f)) return 9;
+
+  // De-esser: a strong sibilant-band tone is attenuated by the real band-pass
+  // detector and gain stage, not by a UI-only flag.
+  juce::AudioBuffer<float> sibilant(2, samples);
+  for (int sample = 0; sample < samples; ++sample) {
+    const auto value = static_cast<float>(0.8 * std::sin(2.0 * juce::MathConstants<double>::pi * 7000.0 * sample / sampleRate));
+    sibilant.setSample(0, sample, value);
+    sibilant.setSample(1, sample, value);
+  }
+  nour::audio::MixerEngine deEsserEngine;
+  deEsserEngine.prepare(sampleRate, samples, 2);
+  auto deEsserParameters = deEsserEngine.parameters();
+  deEsserParameters.deEsser.enabled = true;
+  deEsserParameters.deEsser.frequencyHz = 7000.0f;
+  deEsserParameters.deEsser.q = 3.0f;
+  deEsserParameters.deEsser.thresholdDb = -45.0f;
+  deEsserParameters.deEsser.reductionDb = 18.0f;
+  deEsserParameters.deEsser.attackMs = 0.1f;
+  deEsserParameters.deEsser.releaseMs = 10.0f;
+  deEsserEngine.setParameters(deEsserParameters);
+  deEsserEngine.process(sibilant);
+  float deEsserPeak = 0.0f;
+  for (int sample = samples / 2; sample < samples; ++sample)
+    deEsserPeak = std::max(deEsserPeak, std::abs(sibilant.getSample(0, sample)));
+  if (!(deEsserPeak < 0.75f)) return 10;
+
+  std::cout << "MixerEngine dynamics tests passed; peak=" << peak
+            << ", multibandDifference=" << multibandDifference
+            << ", deEsserPeak=" << deEsserPeak << '\n';
   return 0;
 }
