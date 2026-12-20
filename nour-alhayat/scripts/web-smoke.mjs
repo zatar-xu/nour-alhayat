@@ -19,5 +19,15 @@ try {
   if (rootText.length < 10) throw new Error(JSON.stringify({ message: 'React root is empty', consoleErrors, pageErrors, failedRequests, body: (await page.locator('body').innerText()).slice(0, 500), html: (await page.content()).slice(-2000) }));
   if (consoleErrors.length || pageErrors.length || failedRequests.length) throw new Error(JSON.stringify({ consoleErrors, pageErrors, failedRequests }));
   console.log(`Web smoke passed: ${target}; root text=${(await root.innerText()).trim().slice(0, 100)}`);
+  for (const route of ['/bible', '/agpeya', '/hymns', '/mixer', '/settings']) {
+    consoleErrors.length = 0; pageErrors.length = 0; failedRequests.length = 0;
+    await page.goto(new URL(`.${route}`, target).href, { waitUntil: 'networkidle', timeout: 45_000 });
+    await page.waitForTimeout(700);
+    const text = (await page.locator('#root').innerText()).trim();
+    if (text.length < 10 || consoleErrors.length || pageErrors.length || failedRequests.length) {
+      throw new Error(JSON.stringify({ route, text: text.slice(0, 200), consoleErrors, pageErrors, failedRequests }));
+    }
+    console.log(`Route smoke passed: ${route}; text=${text.slice(0, 80)}`);
+  }
 } finally { await browser.close(); }
 
