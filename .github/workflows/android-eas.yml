@@ -2,11 +2,6 @@ name: Android APK (EAS)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master]
-    paths-ignore:
-      - 'backend/**'
-      - 'docs/**'
 
 jobs:
   build-android:

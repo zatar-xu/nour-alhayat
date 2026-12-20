@@ -1,8 +1,11 @@
 import { Slot } from 'expo-router';
 import { Head } from 'expo-router/head';
 import { View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
+import { FontProvider } from '@/providers/FontProvider';
 
 export default function WebRootLayout() {
   useEffect(() => {
@@ -25,5 +28,26 @@ export default function WebRootLayout() {
     }
     return () => { window.removeEventListener('error', onError); window.removeEventListener('unhandledrejection', onReject); };
   }, []);
-  return <><Head><title>نور الحياة</title><meta name="description" content="الكتاب المقدس والأجبية والترانيم" /><meta name="theme-color" content="#0f1720" /></Head><View style={{ flex: 1, backgroundColor: '#0f1720' }}><ThemeProvider><Slot /></ThemeProvider></View></>;
+  return <>
+    <Head>
+      <title>نور الحياة</title>
+      <meta name="description" content="الكتاب المقدس والأجبية والترانيم" />
+      <meta name="theme-color" content="#0f1720" />
+      <meta name="mobile-web-app-capable" content="yes" />
+      <meta name="apple-mobile-web-app-capable" content="yes" />
+      <link rel="manifest" href="./manifest.json" />
+      <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    </Head>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <View style={{ flex: 1, backgroundColor: '#0f1720' }}>
+          <ThemeProvider>
+            <FontProvider>
+              <Slot />
+            </FontProvider>
+          </ThemeProvider>
+        </View>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  </>;
 }

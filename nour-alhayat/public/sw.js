@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'mybible-shell-v4';
-const RUNTIME_CACHE = 'mybible-runtime-v4';
+const SHELL_CACHE = 'mybible-shell-v5';
+const RUNTIME_CACHE = 'mybible-runtime-v5';
 const BASE = self.registration.scope;
 const SHELL = [new URL('./', BASE).href, new URL('./index.html', BASE).href, new URL('./manifest.json', BASE).href, new URL('./icons/icon-192.png', BASE).href, new URL('./icons/icon-512.png', BASE).href];
 
