@@ -9,7 +9,7 @@ import WebHome from './index.web';
 
 export default function WebRootLayout() {
   const pathname = usePathname();
-  const isRoot = pathname === '/' || pathname === '';
+  const isRoot = pathname === '/' || pathname === '' || pathname.endsWith('/nour-alhayat') || pathname.endsWith('/nour-alhayat/');
   useEffect(() => {
     const showRuntimeError = (message: string) => {
       const root = document.getElementById('root');
