@@ -1,0 +1,45 @@
+name: iOS native audio validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'nour-alhayat/shared/**'
+      - 'nour-alhayat/native/**'
+      - 'nour-alhayat/specs/**'
+      - 'nour-alhayat/package*.json'
+      - 'nour-alhayat/app.json'
+      - '.github/workflows/ios-native.yml'
+
+jobs:
+  ios-build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: nour-alhayat
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nour-alhayat/package-lock.json
+      - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Fetch pinned JUCE
+        run: JUCE_VERSION=8.0.8 JUCE_SHA256=08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152 ./scripts/fetch-juce.sh
+      - name: Generate iOS project
+        run: npx expo prebuild --platform ios --no-install --non-interactive
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod install --repo-update
+      - name: Validate generated workspace
+        run: |
+          test -d ios
+          test -f ios/Podfile
+          find ios -maxdepth 2 -name '*.xcworkspace' -print
+          xcodebuild -version
