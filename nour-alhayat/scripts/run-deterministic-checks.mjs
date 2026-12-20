@@ -29,6 +29,8 @@ for (const test of tests) {
   run(`pure test: ${test}`, npm, ['exec', '--', 'tsx', test]);
 }
 
+run('HymnSearch parser/provider fixtures', 'node', ['backend/hymnsearch.integration.test.js']);
+
 run('TypeScript', npm, ['exec', '--', 'tsc', '--noEmit']);
 run('Web export', npm, ['run', 'web:build']);
 run('Web static validation', npm, ['run', 'web:validate']);

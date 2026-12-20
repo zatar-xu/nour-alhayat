@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { HymnVideo } from '@/types/hymn';
 import { searchHymns } from '@/services/hymns/youtubeClient';
+import { hymnSearchConfigured, searchHymnsApi } from '@/services/hymns/hymnSearchApi';
 import { loadSearch, saveSearch } from '@/services/storage/hymnsCache';
 
 export function useHymnSearch() {
@@ -21,7 +22,8 @@ export function useHymnSearch() {
         setFromCache(true);
         return;
       }
-      const response = await searchHymns(query);
+      const apiResults = hymnSearchConfigured() ? await searchHymnsApi(query) : [];
+      const response = apiResults.length ? { results: apiResults } : await searchHymns(query);
       setResults(response.results);
       await saveSearch(query, { query: query.trim(), results: response.results, fetchedAt: Date.now(), nextPageToken: response.nextPageToken });
     } catch (cause) {

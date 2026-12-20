@@ -8,8 +8,10 @@ const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const { resolveLastFallback } = require('./last-fallback');
 const { createSharedLyricsRequest } = require('./lyricsRuntime');
-const { ProviderRegistry, createCachedLyricsProvider, createBraveProvider } = require('./hymnsearch/providerRegistry');
+const { ProviderRegistry, createCachedLyricsProvider, createBraveProvider, createLrclibProvider, createLyricsOvhProvider, createDuckDuckGoProvider, createCopticSourceProvider } = require('./hymnsearch/providerRegistry');
 const { expandQuery } = require('./hymnsearch/queryExpansion');
+const { SearchIndex } = require('./hymnsearch/searchIndex');
+const { JobQueue } = require('./hymnsearch/jobQueue');
 let ytdlClient = null;
 let ytdlModulePromise = null;
 function fastYtdlUrl(input) {
@@ -37,6 +39,14 @@ fs.mkdirSync(mediaCacheDir, { recursive: true });
 const hymnSearch = new ProviderRegistry({ metadataCacheDir });
 hymnSearch.register(createCachedLyricsProvider(metadataCacheDir));
 hymnSearch.register(createBraveProvider(process.env.BRAVE_SEARCH_API_KEY));
+hymnSearch.register(createLrclibProvider());
+hymnSearch.register(createLyricsOvhProvider());
+hymnSearch.register(createDuckDuckGoProvider());
+for (const source of String(process.env.HYMNSEARCH_COPTIC_SOURCES || '').split(',').map((value) => value.trim()).filter(Boolean)) {
+  try { const parsed = new URL(source); hymnSearch.register(createCopticSourceProvider({ id: `coptic-${parsed.hostname}`, baseUrl: source, allowedHost: parsed.hostname })); } catch { console.warn(`Ignoring invalid Coptic source URL: ${source}`); }
+}
+const hymnIndex = new SearchIndex(path.join(metadataCacheDir, 'hymn-search-index.json'));
+const hymnJobs = new JobQueue({ concurrency: Number(process.env.HYMNSEARCH_JOB_CONCURRENCY || 1) });
 app.use(cors({ origin: process.env.HYMNS_ALLOWED_ORIGIN || '*' }));
 
 async function cleanupDownloadTemps(maxAgeMs = 24 * 60 * 60 * 1000) {
@@ -244,8 +254,18 @@ app.get('/api/v1/search', async (req, res) => {
     providerReports.push(...response.providers);
   }
   const unique = [...new Map(all.map((item) => [item.id, item])).values()].sort((a, b) => b.confidence - a.confidence).slice(0, Math.min(50, Math.max(1, Number(req.query.limit || 10))));
+  void hymnIndex.add(unique).catch((error) => console.warn('hymn index update failed:', error.message));
   res.json({ query, expandedQueries: queries, results: unique, providers: providerReports, generatedAt: new Date().toISOString(), version: '1' });
 });
+app.get('/api/v1/index/search', async (req, res) => res.json({ results: await hymnIndex.search(typeof req.query.q === 'string' ? req.query.q : '', Number(req.query.limit || 20)) }));
+app.post('/api/v1/jobs/index', express.json({ limit: '16kb' }), (req, res) => {
+  const query = typeof req.body?.q === 'string' ? req.body.q.trim() : '';
+  if (!query) return res.status(400).json({ error: 'q is required' });
+  const id = hymnJobs.enqueue('search-index', async () => { const result = await hymnSearch.search(query, { limit: 20 }); await hymnIndex.add(result.results); return { count: result.results.length }; });
+  return res.status(202).json({ id, status: 'queued' });
+});
+app.get('/api/v1/jobs', (_req, res) => res.json({ jobs: hymnJobs.list() }));
+app.get('/api/v1/jobs/:id', (req, res) => { const job = hymnJobs.get(req.params.id); return job ? res.json(job) : res.status(404).json({ error: 'job not found' }); });
 app.get('/api/stream', proxyStream);
 app.get('/api/video-stream', proxyMuxedVideo);
 

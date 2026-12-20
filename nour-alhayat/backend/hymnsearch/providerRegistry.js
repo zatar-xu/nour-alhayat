@@ -4,6 +4,7 @@ const { canonicalUrl } = require('./deduplicator');
 const { detectLanguage, normalizeText } = require('./normalization');
 const { rankResults } = require('./ranker');
 const { deduplicate } = require('./deduplicator');
+const { isSafePublicUrl } = require('./urlSafety');
 
 class ProviderRegistry {
   constructor({ metadataCacheDir, fetchImpl = fetch } = {}) {
@@ -49,4 +50,53 @@ function createBraveProvider(apiKey, fetchImpl = fetch) {
   }, async health() { return { ok: Boolean(apiKey), configured: Boolean(apiKey) }; } };
 }
 
-module.exports = { ProviderRegistry, createCachedLyricsProvider, createBraveProvider };
+function createLrclibProvider(fetchImpl = fetch) {
+  return { id: 'lrclib', async search(query, options = {}) {
+    const response = await fetchImpl(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0 hymn-search' }, signal: AbortSignal.timeout(options.timeoutMs || 7000) });
+    if (!response.ok) throw new Error(`LRCLIB HTTP ${response.status}`);
+    const body = await response.json();
+    return (Array.isArray(body) ? body : []).slice(0, options.limit || 10).map((item) => {
+      const text = item.plainLyrics || item.syncedLyrics || '';
+      return { id: `lrclib:${item.id || canonicalUrl(`https://lrclib.net/track/${item.trackName || query}`)}`, title: item.trackName || query, description: item.artistName || '', language: detectLanguage(text), lyrics: { source: 'lrclib', synced: Boolean(item.syncedLyrics), wordSynced: Boolean(item.hasWordSync), instrumental: Boolean(item.instrumental), plainLyrics: item.plainLyrics || undefined }, synchronized: Boolean(item.syncedLyrics), source: { provider: 'lrclib', url: 'https://lrclib.net', attribution: 'LRCLIB public API' } };
+    });
+  }, async health() { return { ok: true, mode: 'public-api', keyRequired: false }; } };
+}
+
+function createLyricsOvhProvider(fetchImpl = fetch) {
+  return { id: 'lyrics-ovh', async search(query, options = {}) {
+    const parts = query.split(/\s+-\s+/); if (parts.length < 2) return [];
+    const [artist, title] = parts; const response = await fetchImpl(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0 hymn-search' }, signal: AbortSignal.timeout(options.timeoutMs || 7000) });
+    if (!response.ok) return []; const body = await response.json(); if (!body.lyrics) return [];
+    return [{ id: `lyrics-ovh:${artist}:${title}`, title, description: artist, language: detectLanguage(body.lyrics), lyrics: { source: 'lyrics.ovh', synced: false, wordSynced: false, instrumental: false, lines: [], plainLyrics: body.lyrics }, synchronized: false, source: { provider: 'lyrics-ovh', url: 'https://lyrics.ovh', attribution: 'lyrics.ovh public API' } }];
+  }, async health() { return { ok: true, mode: 'public-api', keyRequired: false }; } };
+}
+
+function createDuckDuckGoProvider(fetchImpl = fetch) {
+  return { id: 'duckduckgo-html', async search(query, options = {}) {
+    const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(`${query} ترنيمة كلمات`)}`;
+    if (!isSafePublicUrl(url, ['duckduckgo.com'])) return [];
+    const response = await fetchImpl(url, { headers: { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 NourAlHayat hymn-search' }, signal: AbortSignal.timeout(options.timeoutMs || 8000) });
+    if (!response.ok) throw new Error(`DuckDuckGo HTTP ${response.status}`); const html = await response.text(); const results = [];
+    for (const match of html.matchAll(/result__a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+      const href = match[1].replace(/&amp;/g, '&'); const title = match[2].replace(/<[^>]+>/g, '').trim();
+      if (!/^https?:\/\//.test(href) || !title) continue; results.push({ id: `ddg:${canonicalUrl(href)}`, title, description: '', language: detectLanguage(title), synchronized: false, source: { provider: 'duckduckgo-html', url: href, attribution: 'DuckDuckGo HTML results' } });
+      if (results.length >= (options.limit || 10)) break;
+    }
+    return results;
+  }, async health() { return { ok: true, mode: 'public-html', keyRequired: false }; } };
+}
+
+// Coptic sources are intentionally configured by URL: this keeps the adapter
+// keyless and makes the source contract explicit instead of hardcoding a
+// brittle scraper for a site whose HTML may change.
+function createCopticSourceProvider({ id, baseUrl, allowedHost, fetchImpl = fetch }) {
+  return { id, async search(query, options = {}) {
+    const url = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}q=${encodeURIComponent(query)}`;
+    if (!isSafePublicUrl(url, [allowedHost])) return [];
+    const response = await fetchImpl(url, { headers: { Accept: 'text/html', 'User-Agent': 'NourAlHayat/1.0' }, signal: AbortSignal.timeout(options.timeoutMs || 8000) });
+    if (!response.ok) throw new Error(`${id} HTTP ${response.status}`);
+    return [];
+  }, async health() { return { ok: true, mode: 'configured-public-source', keyRequired: false, baseUrl }; } };
+}
+
+module.exports = { ProviderRegistry, createCachedLyricsProvider, createBraveProvider, createLrclibProvider, createLyricsOvhProvider, createDuckDuckGoProvider, createCopticSourceProvider };
