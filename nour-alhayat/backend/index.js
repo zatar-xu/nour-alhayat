@@ -8,6 +8,8 @@ const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const { resolveLastFallback } = require('./last-fallback');
 const { createSharedLyricsRequest } = require('./lyricsRuntime');
+const { ProviderRegistry, createCachedLyricsProvider, createBraveProvider } = require('./hymnsearch/providerRegistry');
+const { expandQuery } = require('./hymnsearch/queryExpansion');
 let ytdlClient = null;
 let ytdlModulePromise = null;
 function fastYtdlUrl(input) {
@@ -32,6 +34,9 @@ const metadataCacheDir = path.join(cacheDir, 'metadata');
 const mediaCacheDir = path.join(cacheDir, 'media');
 fs.mkdirSync(metadataCacheDir, { recursive: true });
 fs.mkdirSync(mediaCacheDir, { recursive: true });
+const hymnSearch = new ProviderRegistry({ metadataCacheDir });
+hymnSearch.register(createCachedLyricsProvider(metadataCacheDir));
+hymnSearch.register(createBraveProvider(process.env.BRAVE_SEARCH_API_KEY));
 app.use(cors({ origin: process.env.HYMNS_ALLOWED_ORIGIN || '*' }));
 
 async function cleanupDownloadTemps(maxAgeMs = 24 * 60 * 60 * 1000) {
@@ -222,6 +227,25 @@ async function proxyMuxedVideo(req, res) {
 }
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'nour-alhayat-hymns' }));
+app.get('/ready', async (_req, res) => {
+  const providers = await hymnSearch.health();
+  res.json({ ok: true, service: 'nour-alhayat-hymns', cache: { metadata: metadataCacheDir, media: mediaCacheDir }, providers });
+});
+app.get('/api/v1/providers/health', async (_req, res) => res.json({ providers: await hymnSearch.health() }));
+app.get('/api/v1/search', async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!query || query.length > 240) return res.status(400).json({ error: 'q must be between 1 and 240 characters' });
+  const queries = expandQuery(query);
+  const all = [];
+  const providerReports = [];
+  for (const expanded of queries.slice(0, 4)) {
+    const response = await hymnSearch.search(expanded, { limit: Number(req.query.limit || 10) });
+    all.push(...response.results);
+    providerReports.push(...response.providers);
+  }
+  const unique = [...new Map(all.map((item) => [item.id, item])).values()].sort((a, b) => b.confidence - a.confidence).slice(0, Math.min(50, Math.max(1, Number(req.query.limit || 10))));
+  res.json({ query, expandedQueries: queries, results: unique, providers: providerReports, generatedAt: new Date().toISOString(), version: '1' });
+});
 app.get('/api/stream', proxyStream);
 app.get('/api/video-stream', proxyMuxedVideo);
 
