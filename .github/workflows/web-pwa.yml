@@ -36,6 +36,8 @@ jobs:
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Export Expo Web
         run: npm run web:build
+      - name: Validate static export and native boundary
+        run: npm run web:validate
       - name: Make GitHub Pages SPA fallback
         run: cp dist/index.html dist/404.html
       - name: Normalize project-page asset paths

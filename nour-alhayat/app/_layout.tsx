@@ -10,7 +10,8 @@ import { FontProvider } from '@/providers/FontProvider';
 export default function RootLayout() {
   useEffect(() => {
     if (process.env.EXPO_OS === 'web' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      void navigator.serviceWorker.register(new URL('./sw.js', window.location.href), { scope: new URL('./', window.location.href).pathname }).catch(() => undefined);
+      const serviceWorkerUrl = new URL('sw.js', document.baseURI);
+      void navigator.serviceWorker.register(serviceWorkerUrl, { scope: new URL('./', serviceWorkerUrl).pathname }).catch(() => undefined);
     }
   }, []);
 

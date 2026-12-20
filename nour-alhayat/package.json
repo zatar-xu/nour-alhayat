@@ -44,6 +44,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "web:build": "expo export --platform web",
+    "web:validate": "node scripts/validate-web-export.mjs",
     "eas-build-pre-install": "bash scripts/fetch-juce.sh"
   },
   "private": true,

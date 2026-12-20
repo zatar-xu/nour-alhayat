@@ -17,7 +17,11 @@ export default function WebRootLayout() {
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onReject);
     if ('serviceWorker' in navigator) {
-      void navigator.serviceWorker.getRegistrations().then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())));
+      // public/sw.js is copied to the export root. Resolve from the document
+      // base so GitHub Pages project paths keep the correct scope.
+      const serviceWorkerUrl = new URL('sw.js', document.baseURI);
+      const scope = new URL('./', serviceWorkerUrl).pathname;
+      void navigator.serviceWorker.register(serviceWorkerUrl, { scope }).catch(() => undefined);
     }
     return () => { window.removeEventListener('error', onError); window.removeEventListener('unhandledrejection', onReject); };
   }, []);
