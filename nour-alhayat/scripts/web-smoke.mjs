@@ -5,16 +5,19 @@ const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'ar-EG' });
 const consoleErrors = [];
 const pageErrors = [];
+const failedRequests = [];
 page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
 page.on('pageerror', (error) => pageErrors.push(error.message));
+page.on('requestfailed', (request) => failedRequests.push(`${request.method()} ${request.url()} :: ${request.failure()?.errorText || 'failed'}`));
 try {
   const response = await page.goto(target, { waitUntil: 'networkidle', timeout: 45_000 });
   if (!response || !response.ok()) throw new Error(`Web entry HTTP ${response?.status() ?? 'no response'}`);
   await page.waitForTimeout(1500);
   const root = page.locator('#root');
   if (await root.count() !== 1) throw new Error('React root is missing');
-  if ((await root.innerText()).trim().length < 10) throw new Error('React root is empty');
-  if (consoleErrors.length || pageErrors.length) throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
+  const rootText = (await root.innerText()).trim();
+  if (rootText.length < 10) throw new Error(JSON.stringify({ message: 'React root is empty', consoleErrors, pageErrors, failedRequests, body: (await page.locator('body').innerText()).slice(0, 500), html: (await page.content()).slice(-2000) }));
+  if (consoleErrors.length || pageErrors.length || failedRequests.length) throw new Error(JSON.stringify({ consoleErrors, pageErrors, failedRequests }));
   console.log(`Web smoke passed: ${target}; root text=${(await root.innerText()).trim().slice(0, 100)}`);
 } finally { await browser.close(); }
 
