@@ -5,8 +5,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
+import WebHome from './index.web';
 
 export default function WebRootLayout() {
+  const browserPath = typeof window === 'undefined' ? '/' : window.location.pathname;
+  const isRoot = browserPath === '/' || browserPath.endsWith('/nour-alhayat') || browserPath.endsWith('/nour-alhayat/');
   useEffect(() => {
     const showRuntimeError = (message: string) => {
       const root = document.getElementById('root');
@@ -41,7 +44,7 @@ export default function WebRootLayout() {
       <SafeAreaProvider>
         <View style={{ flex: 1, backgroundColor: '#0f1720' }}>
           <ThemeProvider>
-            <Stack screenOptions={{ headerShown: false }} />
+            {isRoot ? <WebHome /> : <Stack screenOptions={{ headerShown: false }} />}
           </ThemeProvider>
         </View>
       </SafeAreaProvider>
