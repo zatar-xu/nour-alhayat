@@ -41,12 +41,20 @@ export class ProfessionalMixerSession {
     try { return JSON.parse(this.native.getSpectrum(this.id, bins)) as number[]; } catch { return []; }
   }
 
-  masteringMetrics(): {rmsDb: number; samplePeakDb: number; truePeakApproxDb: number; momentaryLufs: number; integratedLufs: number; clipping: boolean; stereoCorrelation: number} | null {
+  masteringMetrics(): {rmsDb: number; samplePeakDb: number; truePeakApproxDb: number; momentaryLufs: number; integratedLufs: number; shortTermLufs: number; loudnessRange: number; midRms: number; sideRms: number; clipping: boolean; stereoCorrelation: number} | null {
     try { return JSON.parse(this.native.getMasteringMetrics(this.id)); } catch { return null; }
   }
 
   spectrogram(frames = 16): number[][] {
     try { return JSON.parse(this.native.getSpectrogram(this.id, frames)) as number[][]; } catch { return []; }
+  }
+
+  waveform(bins = 128): number[] {
+    try { return JSON.parse(this.native.getWaveform(this.id, bins)) as number[]; } catch { return []; }
+  }
+
+  vectorscope(points = 64): Array<[number, number]> {
+    try { return JSON.parse(this.native.getVectorscope(this.id, points)) as Array<[number, number]>; } catch { return []; }
   }
 
   renderFile(inputPath: string, outputPath: string): string | null {

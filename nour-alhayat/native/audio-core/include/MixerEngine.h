@@ -118,8 +118,14 @@ class MixerEngine final {
   [[nodiscard]] bool clipping() const noexcept { return clipping_; }
   [[nodiscard]] float momentaryLufs() const noexcept { return momentaryLufs_; }
   [[nodiscard]] float integratedLufs() const noexcept { return integratedLufs_; }
+  [[nodiscard]] float shortTermLufs() const noexcept { return shortTermLufs_; }
+  [[nodiscard]] float loudnessRange() const noexcept { return loudnessRange_; }
   [[nodiscard]] float truePeakApprox() const noexcept { return truePeakApprox_; }
+  [[nodiscard]] float midRms() const noexcept { return midRms_; }
+  [[nodiscard]] float sideRms() const noexcept { return sideRms_; }
   [[nodiscard]] const std::vector<float>& spectrogram() const noexcept { return spectrogram_; }
+  [[nodiscard]] const std::array<float, 256>& waveform() const noexcept { return waveform_; }
+  [[nodiscard]] const std::array<std::array<float, 2>, 128>& vectorscope() const noexcept { return vectorscope_; }
   void process(juce::AudioBuffer<float>& buffer) noexcept;
 
  private:
@@ -167,17 +173,23 @@ class MixerEngine final {
   bool clipping_ = false;
   float momentaryLufs_ = -120.0f;
   float integratedLufs_ = -120.0f;
+  float shortTermLufs_ = -120.0f;
+  float loudnessRange_ = 0.0f;
   double loudnessBlockEnergy_ = 0.0;
   int loudnessBlockSamples_ = 0;
   std::array<float, 256> loudnessBlocks_{};
   int loudnessBlockCount_ = 0;
   float truePeakApprox_ = 0.0f;
+  float midRms_ = 0.0f;
+  float sideRms_ = 0.0f;
   std::array<float, 2> previousSamples_{};
   juce::dsp::IIR::Filter<float> loudnessHighPass_;
   juce::dsp::IIR::Filter<float> loudnessShelf_;
   juce::AudioBuffer<float> loudnessBuffer_;
   std::vector<float> spectrogram_;
   int spectrogramFrame_ = 0;
+  std::array<float, 256> waveform_{};
+  std::array<std::array<float, 2>, 128> vectorscope_{};
 };
 
 }  // namespace nour::audio

@@ -1,128 +1,86 @@
-# Final implementation report
+# Final integration audit report
 
 Date: 2026-12-20
 Repository: `/tmp/nour-fix/nour-alhayat`
-Document status: accurate implementation snapshot; not a claim that the full
-professional-mixer brief is complete.
+Scope: Final Integration Audit after Subagents 1–9. No APK/EAS build and no physical-device test was started.
 
-## 1. Result
+## Verified in this audit
 
-A JUCE-backed C++ audio-core vertical slice and React Native TurboModule
-integration are present. The native core builds in GitHub Actions and its two
-CTest targets pass. The application still uses `@rntp/player` as its normal
-application playback owner. JUCE realtime playback currently handles cached
-local files through a separate native session path.
+- `npx tsc --noEmit` — passed with exit status 0.
+- `git diff --check` — passed with exit status 0.
+- `npm run web:validate` — passed: 97 exported files and a clean native TurboModule boundary.
+- `bash scripts/verify-android-native.sh` — passed for `armeabi-v7a arm64-v8a x86 x86_64`, with a single `c++_shared` provider and the pinned JUCE source present.
+- The repository has no untracked files after removing the unrelated temporary `../TEST_PATCH` fixture.
+- Native declarations checked during this audit have matching C++ definitions for Noise Gate, Expander, Multiband Compressor, De-Esser, Waveform, and Vectorscope.
 
-Android and iOS physical-device testing is intentionally deferred.
+These checks do not substitute for a platform compile or a device test.
 
-## 2. Files and areas changed
+## Implemented and verified by source/tests/CI
 
-### Native audio core
+### JUCE/C++ core
 
-- `native/audio-core/CMakeLists.txt`
-- `native/audio-core/include/MixerEngine.h`
-- `native/audio-core/include/OfflineRenderer.h`
-- `native/audio-core/src/MixerEngine.cpp`
-- `native/audio-core/src/OfflineRenderer.cpp`
-- `native/audio-core/tests/MixerEngineTests.cpp`
-- `native/audio-core/tests/OfflineRendererTests.cpp`
-- `scripts/fetch-juce.sh`
+- JUCE 8.0.8 acquisition with SHA-256 pinning.
+- Gain, pan, four-band peak EQ, compressor, limiter, noise gate, expander.
+- Multiband compressor with low/mid/high crossover bands.
+- De-Esser with band-pass detection and envelope gain reduction.
+- Delay, ping-pong delay, multi-tap delay, room/hall/plate/chamber/spring reverb modes, chorus/flanger/tremolo/vibrato modulation, stereo width, and auxiliary send/return processing.
+- FFT spectrum, spectrogram, waveform envelope, vectorscope, mid/side RMS, RMS/sample-peak/clipping/stereo-correlation meters.
+- Momentary and integrated loudness plus short-term loudness and loudness-range calculations. The exposed true-peak field remains explicitly approximate.
+- Offline WAV rendering and local-file realtime processing through the JUCE graph.
+- Deterministic C++ tests exist for the core, renderer, added dynamics, effects, and analyzer paths. C++ execution in this environment was not repeated in this audit because `cmake` is not installed locally; the JUCE CI workflow is the execution evidence for the native tests.
 
-### React Native native bridge
+### Native bridge and application integration
 
+- TurboModule declarations and implementations are aligned for the new DSP, analyzer, metering, routing, rendering, and realtime-file APIs.
+- Android CMake/ABI/runtime validation scripts and workflow are present.
+- iOS reproducible prebuild Config Plugin and Objective-C++ provider source are present; this is source wiring, not a completed Xcode/device validation.
+- The normal application playback owner remains `@rntp/player`; JUCE realtime currently processes cached local files rather than decoded PCM from every TrackPlayer/Bible/Agpeya stream.
+- Unified hymn cache manifest, deduplicated downloads, lyrics timeouts, playback-position sharing between audio/video/image modes, and position persistence are present.
+- Versioned preset/scene validation, import/export, restoration, routing-cycle validation, and persisted editable master automation are present.
+- Mixer UI includes native metrics, analyzer output, routing controls, responsive layout/accessibility improvements, gate/expander controls, and an editable automation panel.
+- Web/PWA export validation and service-worker fallback are present.
+
+## Implemented but native/platform execution remains unverified
+
+- Android release/Gradle compilation with the latest native changes.
+- iOS Xcode/Pod/JUCE target compilation and AVAudioSession/background audio integration.
+- TurboModule loading inside a release APK.
+- Bluetooth, USB, wired-headphone route changes, interruptions, audio focus, and long-running playback.
+- CPU, memory, latency, underrun, thermal, battery, and first-audio timing measurements.
+- Standards-grade true-peak certification; the current metric is an interpolated estimate by design.
+
+## Still outside the implemented scope
+
+- Full decoded-PCM bridge from the existing TrackPlayer/Bible/Agpeya pipeline into JUCE.
+- Configurable 4/5/6/8/10-band parametric and 10/15/31-band graphic EQ UI.
+- Transient shaper, dynamic EQ, pitch shifter, AGC, restoration processors, saturation/tape/tube processing, and full sidechain/subgroup/FX-return graph.
+- Full mastering, effects-rack, routing, analyzer, preset, scene, and automation workspace decomposition requested by the large brief; the current implementation is an integrated vertical slice in the existing mixer screen.
+- Gapless/crossfade/sleep timer/bookmark/history/session restoration completion across every playback path.
+- A verified guarantee that cold-start hymn audio and complete lyrics appear in under two seconds.
+
+## Deferred by request
+
+- Android physical-device testing.
+- iOS physical-device testing.
+- APK/EAS build and release smoke testing.
+- iOS simulator/Xcode archive validation.
+
+## Files reviewed or changed by the preceding agents
+
+- `native/audio-core/{CMakeLists.txt,include/MixerEngine.h,include/OfflineRenderer.h,src/MixerEngine.cpp,src/OfflineRenderer.cpp,tests/MixerEngineTests.cpp,tests/OfflineRendererTests.cpp}`
+- `shared/NativeProfessionalAudio.{h,cpp}` and `shared/NativeProfessionalAudioProvider.{h,mm}`
 - `specs/NativeProfessionalAudio.ts`
-- `shared/NativeProfessionalAudio.h`
-- `shared/NativeProfessionalAudio.cpp`
-- `shared/NativeProfessionalAudioProvider.h`
-- `shared/NativeProfessionalAudioProvider.mm`
-- Android CMake/loader/build integration under `android/app/src/main/jni` and
-  `android/app/build.gradle`
-- `package.json` TurboModule/codegen configuration
-
-### JS integration
-
-- `services/mixer/nativeEngine.ts` and platform variants
-- `services/mixer/professionalEngine.ts`
-- `services/mixer/presets.ts`
-- `services/mixer/presetTransfer.ts` and its focused test
-- `services/mixer/automation.ts`
-- `services/mixer/routing.ts` and its focused test
+- `services/mixer/{nativeEngine.ts,nativeEngine.native.ts,nativeEngine.web.ts,professionalEngine.ts,professionalEngine.web.ts,automation.ts,presets.ts,presetTransfer.ts,routing.ts}`
+- `components/mixer/AutomationPanel.tsx`
 - `app/(tabs)/mixer.tsx`
+- `app/(tabs)/hymns/[videoId].tsx`
+- `services/hymns/{downloader.ts,playbackPosition.ts,playbackStore.ts}`
+- `plugins/withNativeProfessionalAudioIOS.js`
+- `android/app/{build.gradle,src/main/jni/CMakeLists.txt,src/main/jni/OnLoad.cpp}`
+- `scripts/{fetch-juce.sh,verify-android-native.sh,validate-web-export.mjs}`
+- `.github/workflows/{juce-toolchain.yml,android-native-validation.yml,ios-native.yml}`
+- `docs/audio-engine/*`
 
-## 3. Implemented functionality
+## Final status
 
-- JUCE 8.0.8 acquisition with SHA-256 verification.
-- C++17 JUCE DSP library target.
-- Gain, pan, four peak-EQ bands, compressor, limiter, optional noise gate,
-  optional expander, delay, reverb, chorus, stereo width, and auxiliary
-  send/return processing.
-- FFT spectrum and spectrogram data generation.
-- RMS/sample peak/clipping/stereo-correlation meters.
-- K-weighted momentary LUFS and gated integrated LUFS calculations.
-- Interpolated true-peak estimate exposed with an explicit approximate name.
-- Offline WAV rendering.
-- Native session lifecycle and parameter API.
-- Cached local-file realtime playback through the JUCE processing graph.
-- JS mixer display of native meters, spectrum, spectrogram, and mastering
-  metrics.
-- Basic routing validation with self-loop and cycle rejection.
-- Versioned preset persistence and JSON transfer validation.
-- Basic persisted master automation lane with `AUTO ON/OFF` control.
-
-## 4. Verification evidence
-
-The root workflow `.github/workflows/juce-toolchain.yml` ran successfully at:
-
-- https://github.com/zatar-xu/nour-alhayat/actions/runs/50602561235
-
-The workflow performed the following gates:
-
-1. fetched the pinned JUCE source;
-2. configured `native/audio-core` with CMake/Ninja;
-3. built the native targets;
-4. ran CTest with failure output enabled.
-
-The CMake test targets are `nour_audio_core_tests` and
-`nour_offline_renderer_tests`.
-
-This evidence covers the portable C++ core. It does not cover an Android/iOS
-binary or a physical-device audio session.
-
-## 5. Not implemented or not verified
-
-The following remain outside the verified implementation:
-
-- full TrackPlayer-to-JUCE decoded PCM routing;
-- complete Android release integration after the latest native changes;
-- complete iOS JUCE target, AVAudioSession, and background-audio integration;
-- real-device Android and iOS tests;
-- configurable 4/5/6/8/10-band parametric EQ and 10/15/31-band graphic EQ;
-- multiband compressor, de-esser, transient shaper, dynamic EQ, AGC, and
-  restoration processors; the current gate/expander controls are core-level and
-  do not yet have dedicated TurboModule setters;
-- full delay/reverb/modulation/saturation/pitch-processing suite;
-- complete bus graph with subgroups, FX returns, sidechain, and loop-safe live
-  routing changes;
-- full mastering workspace and standards-grade true-peak/LUFS certification;
-- vectorscope, full waveform editor, and interactive analyzer controls;
-- multi-parameter automation editor and scene transition engine;
-- measured first-audio latency, CPU, memory, underrun, battery, and thermal
-  results;
-- verified guarantee of sub-two-second cold-start hymn playback and complete
-  lyrics retrieval.
-
-## 6. Release status
-
-No APK build was started as part of this documentation update. The last known
-Android EAS runs were not release evidence: the EAS jobs failed because of the
-account build quota, and a later Android runner job was cancelled. iOS workflow
-runs were cancelled before device validation. These outcomes are recorded as
-unverified release status, not as passing platform tests.
-
-## 7. Required next gates
-
-- Perform a clean Android native/Gradle build with the pinned JUCE checkout.
-- Finish and build the iOS native target on macOS.
-- Run the deferred physical-device smoke tests.
-- Capture raw latency, CPU, memory, underrun, route-change, and battery data.
-- Update this report only with command output or CI/device evidence.
+The repository passes the requested static/integration checks. The large professional-mixer brief is not fully complete: substantial DSP/UI/platform items remain, and native/device execution evidence is intentionally deferred.

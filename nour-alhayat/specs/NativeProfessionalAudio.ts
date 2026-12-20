@@ -74,6 +74,8 @@ export interface Spec extends TurboModule {
   readonly getSpectrum: (sessionId: number, bins: number) => string;
   readonly getMasteringMetrics: (sessionId: number) => string;
   readonly getSpectrogram: (sessionId: number, frames: number) => string;
+  readonly getWaveform: (sessionId: number, bins: number) => string;
+  readonly getVectorscope: (sessionId: number, points: number) => string;
   readonly renderFile: (sessionId: number, inputPath: string, outputPath: string) => string;
   readonly startRealtimeFile: (sessionId: number, inputPath: string) => void;
   readonly stopRealtime: (sessionId: number) => void;

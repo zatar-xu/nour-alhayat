@@ -19,6 +19,8 @@ export class ProfessionalMixerSession {
   spectrum(_bins = 32): number[] { return []; }
   masteringMetrics(): null { return null; }
   spectrogram(_frames = 16): number[][] { return []; }
+  waveform(_bins = 128): number[] { return []; }
+  vectorscope(_points = 64): Array<[number, number]> { return []; }
   renderFile(_inputPath: string, _outputPath: string): string | null { return null; }
   startRealtimeFile(_inputPath: string): boolean { return false; }
   stopRealtime(): void {}

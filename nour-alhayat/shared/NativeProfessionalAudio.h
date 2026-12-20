@@ -50,6 +50,8 @@ class NativeProfessionalAudio final
   std::string getSpectrum(jsi::Runtime& rt, double sessionId, double bins);
   std::string getMasteringMetrics(jsi::Runtime& rt, double sessionId);
   std::string getSpectrogram(jsi::Runtime& rt, double sessionId, double frames);
+  std::string getWaveform(jsi::Runtime& rt, double sessionId, double bins);
+  std::string getVectorscope(jsi::Runtime& rt, double sessionId, double points);
   std::string renderFile(jsi::Runtime& rt, double sessionId, std::string inputPath, std::string outputPath);
   void startRealtimeFile(jsi::Runtime& rt, double sessionId, std::string inputPath);
   void stopRealtime(jsi::Runtime& rt, double sessionId);

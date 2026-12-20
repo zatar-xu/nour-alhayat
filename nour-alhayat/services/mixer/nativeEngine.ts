@@ -20,6 +20,8 @@ export interface ProfessionalAudioNative {
   getSpectrum(sessionId: number, bins: number): string;
   getMasteringMetrics(sessionId: number): string;
   getSpectrogram(sessionId: number, frames: number): string;
+  getWaveform(sessionId: number, bins: number): string;
+  getVectorscope(sessionId: number, points: number): string;
   renderFile(sessionId: number, inputPath: string, outputPath: string): string;
   startRealtimeFile(sessionId: number, inputPath: string): void;
   stopRealtime(sessionId: number): void;

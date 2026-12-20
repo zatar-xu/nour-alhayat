@@ -102,6 +102,12 @@ void MixerEngine::reset() noexcept {
   previousSamples_.fill(0.0f);
   std::fill(spectrogram_.begin(), spectrogram_.end(), 0.0f);
   spectrogramFrame_ = 0;
+  waveform_.fill(0.0f);
+  for (auto& point : vectorscope_) point = {0.0f, 0.0f};
+  shortTermLufs_ = -120.0f;
+  loudnessRange_ = 0.0f;
+  midRms_ = 0.0f;
+  sideRms_ = 0.0f;
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -480,6 +486,28 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       }
       if (gatedCount > 0) integratedLufs_ = -0.691f + 10.0f * std::log10(static_cast<float>(gatedEnergy / gatedCount));
     }
+
+    // Three-second short-term loudness from the latest eight 400 ms blocks.
+    const auto recentCount = std::min(loudnessBlockCount_, 8);
+    if (recentCount > 0) {
+      double recentEnergy = 0.0;
+      for (int i = loudnessBlockCount_ - recentCount; i < loudnessBlockCount_; ++i)
+        recentEnergy += loudnessBlocks_[static_cast<std::size_t>(i)];
+      shortTermLufs_ = -0.691f + 10.0f * std::log10(static_cast<float>(recentEnergy / recentCount));
+
+      std::array<float, 256> gatedLufs{};
+      int count = 0;
+      for (int i = 0; i < loudnessBlockCount_; ++i) {
+        const auto lufs = -0.691f + 10.0f * std::log10(std::max(loudnessBlocks_[static_cast<std::size_t>(i)], 1.0e-12f));
+        if (lufs > -70.0f && count < static_cast<int>(gatedLufs.size())) gatedLufs[static_cast<std::size_t>(count++)] = lufs;
+      }
+      if (count > 1) {
+        std::sort(gatedLufs.begin(), gatedLufs.begin() + count);
+        const auto lowIndex = static_cast<int>(0.10f * static_cast<float>(count - 1));
+        const auto highIndex = static_cast<int>(0.95f * static_cast<float>(count - 1));
+        loudnessRange_ = gatedLufs[static_cast<std::size_t>(highIndex)] - gatedLufs[static_cast<std::size_t>(lowIndex)];
+      }
+    }
   }
 
   float peak = 0.0f;
@@ -519,6 +547,28 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       lr += static_cast<double>(left[sample]) * right[sample];
     }
     stereoCorrelation_ = (ll > 0.0 && rr > 0.0) ? static_cast<float>(lr / std::sqrt(ll * rr)) : 1.0f;
+    midRms_ = static_cast<float>(std::sqrt(std::max(0.0, (ll + rr + 2.0 * lr) / (4.0 * buffer.getNumSamples()))));
+    sideRms_ = static_cast<float>(std::sqrt(std::max(0.0, (ll + rr - 2.0 * lr) / (4.0 * buffer.getNumSamples()))));
+    const auto scopeCount = std::min(buffer.getNumSamples(), static_cast<int>(vectorscope_.size()));
+    for (int point = 0; point < scopeCount; ++point) {
+      const auto sample = point * buffer.getNumSamples() / scopeCount;
+      vectorscope_[static_cast<std::size_t>(point)] = {
+          (left[sample] + right[sample]) * 0.5f,
+          (left[sample] - right[sample]) * 0.5f};
+    }
+  }
+
+  // Actual latest-block waveform envelope, downsampled into fixed bins.
+  for (int bin = 0; bin < static_cast<int>(waveform_.size()); ++bin) {
+    const auto start = bin * buffer.getNumSamples() / static_cast<int>(waveform_.size());
+    const auto end = std::max(start + 1, (bin + 1) * buffer.getNumSamples() / static_cast<int>(waveform_.size()));
+    float maximum = 0.0f;
+    for (int sample = start; sample < std::min(end, buffer.getNumSamples()); ++sample) {
+      float mono = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel) mono += buffer.getSample(channel, sample);
+      maximum = std::max(maximum, std::abs(mono / static_cast<float>(numChannels)));
+    }
+    waveform_[static_cast<std::size_t>(bin)] = maximum;
   }
 
   // The FFT buffer is allocated during prepare; this callback only writes fixed-size data.

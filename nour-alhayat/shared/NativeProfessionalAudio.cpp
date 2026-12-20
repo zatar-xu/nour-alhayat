@@ -280,8 +280,43 @@ std::string NativeProfessionalAudio::getMasteringMetrics(jsi::Runtime&, double s
       ",\"truePeakApproxDb\":" + std::to_string(toDb(engine->truePeakApprox())) +
       ",\"momentaryLufs\":" + std::to_string(engine->momentaryLufs()) +
       ",\"integratedLufs\":" + std::to_string(engine->integratedLufs()) +
+      ",\"shortTermLufs\":" + std::to_string(engine->shortTermLufs()) +
+      ",\"loudnessRange\":" + std::to_string(engine->loudnessRange()) +
+      ",\"midRms\":" + std::to_string(engine->midRms()) +
+      ",\"sideRms\":" + std::to_string(engine->sideRms()) +
       ",\"clipping\":" + std::string(engine->clipping() ? "true" : "false") +
       ",\"stereoCorrelation\":" + std::to_string(engine->stereoCorrelation()) + "}";
+}
+
+std::string NativeProfessionalAudio::getWaveform(jsi::Runtime&, double sessionId, double bins) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  const auto count = std::clamp(static_cast<int>(bins), 1, 256);
+  const auto& data = engine->waveform();
+  std::string result = "[";
+  for (int i = 0; i < count; ++i) {
+    if (i != 0) result += ',';
+    const auto source = std::min(255, i * 256 / count);
+    result += std::to_string(data[static_cast<std::size_t>(source)]);
+  }
+  return result + ']';
+}
+
+std::string NativeProfessionalAudio::getVectorscope(jsi::Runtime&, double sessionId, double points) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  const auto count = std::clamp(static_cast<int>(points), 1, 128);
+  const auto& data = engine->vectorscope();
+  std::string result = "[";
+  for (int i = 0; i < count; ++i) {
+    if (i != 0) result += ',';
+    const auto source = std::min(127, i * 128 / count);
+    result += "[" + std::to_string(data[static_cast<std::size_t>(source)][0]) + "," +
+        std::to_string(data[static_cast<std::size_t>(source)][1]) + "]";
+  }
+  return result + ']';
 }
 
 std::string NativeProfessionalAudio::getSpectrogram(jsi::Runtime&, double sessionId, double frames) {

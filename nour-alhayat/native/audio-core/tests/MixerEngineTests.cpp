@@ -200,6 +200,35 @@ int main() {
     }
   }
 
+  // Analyzer contract: all values below come from the processed signal, not
+  // UI animation. Verify waveform, vectorscope, M/S energy and the rolling
+  // three-second loudness metrics with deterministic stereo material.
+  nour::audio::MixerEngine analyzerEngine;
+  constexpr int analyzerBlock = 19200; // 400 ms at 48 kHz.
+  analyzerEngine.prepare(sampleRate, analyzerBlock, 2);
+  for (int block = 0; block < 8; ++block) {
+    juce::AudioBuffer<float> analyzerBuffer(2, analyzerBlock);
+    const auto amplitude = block < 4 ? 0.2f : 0.5f;
+    for (int sample = 0; sample < analyzerBlock; ++sample) {
+      const auto t = static_cast<double>(sample + block * analyzerBlock) / sampleRate;
+      const auto leftValue = amplitude * static_cast<float>(std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * t));
+      const auto rightValue = amplitude * static_cast<float>(std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * t + 0.4));
+      analyzerBuffer.setSample(0, sample, leftValue);
+      analyzerBuffer.setSample(1, sample, rightValue);
+    }
+    analyzerEngine.process(analyzerBuffer);
+  }
+  for (const auto value : analyzerEngine.waveform())
+    if (!std::isfinite(value) || value < 0.0f) return 14;
+  bool waveformHasSignal = false;
+  for (const auto value : analyzerEngine.waveform()) waveformHasSignal = waveformHasSignal || value > 0.01f;
+  if (!waveformHasSignal) return 15;
+  for (const auto& point : analyzerEngine.vectorscope())
+    if (!std::isfinite(point[0]) || !std::isfinite(point[1])) return 16;
+  if (!(analyzerEngine.midRms() > 0.0f && analyzerEngine.sideRms() > 0.0f)) return 17;
+  if (!(std::isfinite(analyzerEngine.shortTermLufs()) && analyzerEngine.shortTermLufs() > -120.0f)) return 18;
+  if (!(std::isfinite(analyzerEngine.loudnessRange()) && analyzerEngine.loudnessRange() >= 0.0f)) return 19;
+
   std::cout << "MixerEngine dynamics tests passed; peak=" << peak
             << ", multibandDifference=" << multibandDifference
             << ", deEsserPeak=" << deEsserPeak << '\n';
