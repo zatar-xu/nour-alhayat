@@ -6,6 +6,7 @@ const decks: Partial<Record<DeckId, Deck>> = {};
 let started = false;
 let crossfader = 0.5;
 const volumes: Record<DeckId, number> = { A: 0.85, B: 0.85 };
+const pitches: Record<DeckId, number> = { A: 0, B: 0 };
 const fx: Record<DeckId, { reverb: number; delay: number; compressor: number }> = { A: { reverb: 0.18, delay: 0.12, compressor: 0.35 }, B: { reverb: 0.18, delay: 0.12, compressor: 0.35 } };
 
 async function ensureEngine(): Promise<void> { if (started) return; await AudioEngine.configure({ category: 'playback' }); await AudioEngine.start(); started = true; }
@@ -23,6 +24,18 @@ export function setCrossfader(value: number): void { crossfader = Math.max(0, Ma
 export function setDeckVolume(id: DeckId, value: number): void { volumes[id] = Math.max(0, Math.min(1, value)); applyVolume(id); }
 export function setDeckFx(id: DeckId, patch: Partial<{ reverb: number; delay: number; compressor: number }>): void { fx[id] = { ...fx[id], ...patch }; applyFx(id); }
 export async function setDeckEffect(id: DeckId, type: EffectType, values: Record<string, number>, enabled = true): Promise<void> { const deck = decks[id]; if (!deck) throw new Error(`Deck ${id} غير محمّل`); const effect = deck.effects[type] ?? await optionalEffect(deck.source, type); if (!effect) throw new Error(`المؤثر ${type} غير مدعوم على هذا الجهاز`); deck.effects[type] = effect; effect.enabled = enabled; effect.setMany(values); }
+export async function setDeckPitch(id: DeckId, semitones: number): Promise<void> {
+  const deck = decks[id];
+  if (!deck) throw new Error(`Deck ${id} غير محمّل`);
+  const shift = Math.max(-12, Math.min(12, Number.isFinite(semitones) ? semitones : 0));
+  const effect = deck.effects.pitchShift ?? await optionalEffect(deck.source, 'pitchShift');
+  if (!effect) throw new Error('Pitch Shift غير متاح على هذا النظام الصوتي');
+  deck.effects.pitchShift = effect;
+  effect.enabled = shift !== 0;
+  effect.setMany({ shift, windowSize: 1024, overlap: 4 });
+  pitches[id] = shift;
+}
+export function getDeckPitch(id: DeckId): number { return pitches[id]; }
 export function getDeckEffects(id: DeckId): Array<{ type: EffectType; enabled: boolean; values: Record<string, number> }> { const deck = decks[id]; if (!deck) return []; return Object.entries(deck.effects).flatMap(([type, effect]) => effect ? [{ type: type as EffectType, enabled: effect.enabled, values: effect.getValues() }] : []); }
 export function getDeckInfo(id: DeckId): { title: string; duration: number; uri: string } | null { const deck = decks[id]; return deck ? { title: deck.title, duration: deck.source.info.durationSec, uri: deck.uri } : null; }
 export function getRemixProgress(): { position: number; duration: number; playing: boolean } { const deck = decks.A ?? decks.B; return deck ? { position: 0, duration: deck.source.info.durationSec, playing: false } : { position: 0, duration: 0, playing: false }; }
