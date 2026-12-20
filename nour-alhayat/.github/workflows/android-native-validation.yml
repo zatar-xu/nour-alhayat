@@ -39,6 +39,7 @@ jobs:
         run: bash scripts/verify-android-native.sh
       - name: Validate native source references
         run: |
+          python3 scripts/verify-native-codegen-consistency.py
           test -f android/app/src/main/jni/CMakeLists.txt
           grep -q 'NativeProfessionalAudio.cpp' android/app/src/main/jni/CMakeLists.txt
           grep -q 'CMAKE_ANDROID_STL_TYPE c++_shared' android/app/src/main/jni/CMakeLists.txt

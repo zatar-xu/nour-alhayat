@@ -59,6 +59,7 @@ class NativeProfessionalAudio final
 
  private:
   nour::audio::MixerEngine* findSession(double sessionId);
+  void stopRealtimeLocked() noexcept;
 
   std::mutex mutex_;
   int nextSessionId_ = 1;
@@ -68,6 +69,7 @@ class NativeProfessionalAudio final
   juce::AudioSourcePlayer player_;
   std::unique_ptr<juce::AudioSource> realtimeSource_;
   bool realtimeRunning_ = false;
+  int realtimeSessionId_ = 0;
 };
 
 }  // namespace facebook::react

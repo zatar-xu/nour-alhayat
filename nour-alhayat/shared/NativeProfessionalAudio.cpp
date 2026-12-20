@@ -51,7 +51,8 @@ double NativeProfessionalAudio::createSession(jsi::Runtime&, double sampleRate,
 }
 
 nour::audio::MixerEngine* NativeProfessionalAudio::findSession(double sessionId) {
-  if (!std::isfinite(sessionId)) return nullptr;
+  if (!std::isfinite(sessionId) || sessionId < 1.0 ||
+      std::floor(sessionId) != sessionId) return nullptr;
   const auto id = static_cast<int>(sessionId);
   const auto it = sessions_.find(id);
   return it == sessions_.end() ? nullptr : it->second.get();
@@ -80,6 +81,8 @@ void NativeProfessionalAudio::setEqBand(jsi::Runtime&, double sessionId, double 
   std::lock_guard lock(mutex_);
   auto* engine = findSession(sessionId);
   if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  if (!std::isfinite(bandIndex) || std::floor(bandIndex) != bandIndex)
+    throw std::out_of_range("EQ band must be an integer");
   const auto index = static_cast<int>(bandIndex);
   if (index < 0 || index >= 4) throw std::out_of_range("EQ band must be between 0 and 3");
   auto parameters = engine->parameters();
@@ -354,10 +357,7 @@ std::string NativeProfessionalAudio::renderFile(jsi::Runtime&, double sessionId,
 void NativeProfessionalAudio::startRealtimeFile(jsi::Runtime&, double sessionId, std::string inputPath) {
   std::lock_guard lock(mutex_);
   if (findSession(sessionId) == nullptr) throw std::invalid_argument("Unknown audio session");
-  if (realtimeRunning_) {
-    player_.setSource(nullptr); deviceManager_.removeAudioCallback(&player_);
-    realtimeSource_.reset(); realtimeRunning_ = false;
-  }
+  if (realtimeRunning_) stopRealtimeLocked();
   auto reader = std::unique_ptr<juce::AudioFormatReader>(formats_.createReaderFor(juce::File(juce::String(inputPath))));
   if (!reader) throw std::runtime_error("Realtime source is not readable");
   const auto error = deviceManager_.initialiseWithDefaultDevices(0, 2);
@@ -368,23 +368,32 @@ void NativeProfessionalAudio::startRealtimeFile(jsi::Runtime&, double sessionId,
   player_.setSource(realtimeSource_.get());
   deviceManager_.addAudioCallback(&player_);
   realtimeRunning_ = true;
+  realtimeSessionId_ = static_cast<int>(sessionId);
 }
 
-void NativeProfessionalAudio::stopRealtime(jsi::Runtime&, double sessionId) {
-  std::lock_guard lock(mutex_);
-  if (findSession(sessionId) == nullptr) throw std::invalid_argument("Unknown audio session");
+void NativeProfessionalAudio::stopRealtimeLocked() noexcept {
   if (!realtimeRunning_) return;
   player_.setSource(nullptr);
   deviceManager_.removeAudioCallback(&player_);
   realtimeSource_.reset();
   deviceManager_.closeAudioDevice();
   realtimeRunning_ = false;
+  realtimeSessionId_ = 0;
+}
+
+void NativeProfessionalAudio::stopRealtime(jsi::Runtime&, double sessionId) {
+  std::lock_guard lock(mutex_);
+  if (findSession(sessionId) == nullptr) throw std::invalid_argument("Unknown audio session");
+  stopRealtimeLocked();
 }
 
 void NativeProfessionalAudio::disposeSession(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   if (!std::isfinite(sessionId)) return;
-  sessions_.erase(static_cast<int>(sessionId));
+  if (std::floor(sessionId) != sessionId) return;
+  const auto id = static_cast<int>(sessionId);
+  if (realtimeSessionId_ == id) stopRealtimeLocked();
+  sessions_.erase(id);
 }
 
 }  // namespace facebook::react
