@@ -124,6 +124,8 @@ void MixerEngine::reset() noexcept {
   loudnessRange_ = 0.0f;
   midRms_ = 0.0f;
   sideRms_ = 0.0f;
+  lastProcessMs_ = 0.0f;
+  maxProcessMs_ = 0.0f;
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -283,6 +285,7 @@ void MixerEngine::updateFilters() {
 
 void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   if (parameters_.bypass || buffer.getNumSamples() == 0) return;
+  const auto processStart = juce::Time::getHighResolutionTicks();
   const auto numChannels = std::min(buffer.getNumChannels(), channels_);
   if (numChannels == 0) return;
 
@@ -779,6 +782,11 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       std::fill(fftData_.begin() + 2048, fftData_.end(), 0.0f);
     }
   }
+  const auto elapsedTicks = juce::Time::getHighResolutionTicks() - processStart;
+  const auto elapsedMs = static_cast<float>(1000.0 * static_cast<double>(elapsedTicks) /
+                                            juce::Time::getHighResolutionTicksPerSecond());
+  lastProcessMs_ = elapsedMs;
+  maxProcessMs_ = std::max(maxProcessMs_, elapsedMs);
 }
 
 }  // namespace nour::audio

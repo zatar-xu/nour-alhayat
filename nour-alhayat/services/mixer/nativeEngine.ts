@@ -22,6 +22,7 @@ export interface ProfessionalAudioNative {
   setChorus(sessionId: number, rateHz: number, depth: number, mix: number): void;
   setEffectsRack(sessionId: number, delayMode: number, timeMs: number, feedback: number, mix: number, tap1Ms: number, tap2Ms: number, tap3Ms: number, tap1Gain: number, tap2Gain: number, tap3Gain: number, reverbMode: number, modulationMode: number, modulationRateHz: number, modulationDepth: number): void;
   getMeters(sessionId: number): string;
+  getPerformanceMetrics(sessionId: number): string;
   getSpectrum(sessionId: number, bins: number): string;
   getMasteringMetrics(sessionId: number): string;
   getSpectrogram(sessionId: number, frames: number): string;

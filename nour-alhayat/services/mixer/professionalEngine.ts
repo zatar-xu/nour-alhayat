@@ -49,6 +49,9 @@ export class ProfessionalMixerSession {
   masteringMetrics(): {rmsDb: number; samplePeakDb: number; truePeakApproxDb: number; momentaryLufs: number; integratedLufs: number; shortTermLufs: number; loudnessRange: number; midRms: number; sideRms: number; clipping: boolean; stereoCorrelation: number} | null {
     try { return JSON.parse(this.native.getMasteringMetrics(this.id)); } catch { return null; }
   }
+  performanceMetrics(): {lastProcessMs: number; maxProcessMs: number; blockBudgetMs: number; realtimeSafe: boolean} | null {
+    try { return JSON.parse(this.native.getPerformanceMetrics(this.id)) as {lastProcessMs: number; maxProcessMs: number; blockBudgetMs: number; realtimeSafe: boolean}; } catch { return null; }
+  }
 
   spectrogram(frames = 16): number[][] {
     try { return JSON.parse(this.native.getSpectrogram(this.id, frames)) as number[][]; } catch { return []; }

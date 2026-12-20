@@ -349,6 +349,17 @@ std::string NativeProfessionalAudio::getMeters(jsi::Runtime&, double sessionId) 
       ",\"rms\":" + std::to_string(engine->lastRms()) + "}";
 }
 
+std::string NativeProfessionalAudio::getPerformanceMetrics(jsi::Runtime&, double sessionId) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  const auto blockMs = 1000.0 * 512.0 / 48000.0;
+  return "{\"lastProcessMs\":" + std::to_string(engine->lastProcessMs()) +
+      ",\"maxProcessMs\":" + std::to_string(engine->maxProcessMs()) +
+      ",\"blockBudgetMs\":" + std::to_string(blockMs) +
+      ",\"realtimeSafe\":" + std::string(engine->maxProcessMs() < blockMs ? "true" : "false") + "}";
+}
+
 std::string NativeProfessionalAudio::getSpectrum(jsi::Runtime&, double sessionId, double bins) {
   std::lock_guard lock(mutex_);
   auto* engine = findSession(sessionId);

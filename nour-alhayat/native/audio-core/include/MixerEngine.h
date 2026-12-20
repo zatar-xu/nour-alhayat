@@ -178,6 +178,8 @@ class MixerEngine final {
   [[nodiscard]] float truePeakApprox() const noexcept { return truePeakApprox_; }
   [[nodiscard]] float midRms() const noexcept { return midRms_; }
   [[nodiscard]] float sideRms() const noexcept { return sideRms_; }
+  [[nodiscard]] float lastProcessMs() const noexcept { return lastProcessMs_; }
+  [[nodiscard]] float maxProcessMs() const noexcept { return maxProcessMs_; }
   [[nodiscard]] const std::vector<float>& spectrogram() const noexcept { return spectrogram_; }
   [[nodiscard]] const std::array<float, 256>& waveform() const noexcept { return waveform_; }
   [[nodiscard]] const std::array<std::array<float, 2>, 128>& vectorscope() const noexcept { return vectorscope_; }
@@ -244,6 +246,8 @@ class MixerEngine final {
   float truePeakApprox_ = 0.0f;
   float midRms_ = 0.0f;
   float sideRms_ = 0.0f;
+  float lastProcessMs_ = 0.0f;
+  float maxProcessMs_ = 0.0f;
   std::array<float, 2> previousSamples_{};
   juce::dsp::IIR::Filter<float> loudnessHighPass_;
   juce::dsp::IIR::Filter<float> loudnessShelf_;
