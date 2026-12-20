@@ -29,10 +29,12 @@
 
 #include <DefaultComponentsRegistry.h>
 #include <NativeProfessionalAudio.h>
+#include <NourPcmBridge.h>
 #include <DefaultTurboModuleManagerDelegate.h>
 #include <FBReactNativeSpec.h>
 #include <autolinking.h>
 #include <fbjni/fbjni.h>
+#include <jni.h>
 #include <react/renderer/componentregistry/ComponentDescriptorProviderRegistry.h>
 
 #ifdef REACT_NATIVE_APP_CODEGEN_HEADER
@@ -117,6 +119,13 @@ std::shared_ptr<TurboModule> javaModuleProvider(
 }
 
 } // namespace facebook::react
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_personal_nouralhayat_audio_NourPcmBridge_processPcm16(
+    JNIEnv* env, jclass, jobject buffer, jint bytes, jint channels, jint sampleRate) {
+  auto* data = buffer == nullptr ? nullptr : env->GetDirectBufferAddress(buffer);
+  return nour::audio::pcm_bridge::processPcm16(data, bytes, channels, sampleRate) ? JNI_TRUE : JNI_FALSE;
+}
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
   return facebook::jni::initialize(vm, [] {

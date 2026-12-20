@@ -10,6 +10,11 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   private var output = EMPTY_BUFFER
   private var inputEnded = false
   private var previousSample = 0
+  private val appBridge = runCatching {
+    Class.forName("com.personal.nouralhayat.audio.NourPcmBridge")
+      .getMethod("processPcm16", ByteBuffer::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+  }.getOrNull()
+  private val appBridgeTarget = runCatching { Class.forName("com.personal.nouralhayat.audio.NourPcmBridge").getField("INSTANCE").get(null) }.getOrNull()
 
   override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
     if (inputAudioFormat.encoding != AudioProcessor.AudioFormat.ENCODING_PCM_16BIT) {
@@ -41,6 +46,9 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
       previousSample = sample
     }
     output.flip()
+    if (appBridge != null && appBridgeTarget != null) {
+      runCatching { appBridge.invoke(appBridgeTarget, output, output.remaining(), format.channelCount, format.sampleRate) }
+    }
   }
 
   override fun queueEndOfStream() {

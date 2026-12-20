@@ -1,4 +1,5 @@
 #include "NativeProfessionalAudio.h"
+#include "NourPcmBridge.h"
 
 #include <algorithm>
 #include <cmath>
@@ -74,6 +75,7 @@ void NativeProfessionalAudio::setCoreParameters(jsi::Runtime&, double sessionId,
   parameters.limiterReleaseMs = static_cast<float>(limiterReleaseMs);
   parameters.bypass = bypass;
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setEqBand(jsi::Runtime&, double sessionId, double bandIndex,
@@ -90,6 +92,7 @@ void NativeProfessionalAudio::setEqBand(jsi::Runtime&, double sessionId, double 
   parameters.eq[static_cast<std::size_t>(index)] = {
       static_cast<float>(frequencyHz), static_cast<float>(gainDb), static_cast<float>(q), enabled};
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setEqBandAdvanced(jsi::Runtime&, double sessionId, double bandIndex,
@@ -107,6 +110,7 @@ void NativeProfessionalAudio::setEqBandAdvanced(jsi::Runtime&, double sessionId,
       static_cast<float>(frequencyHz), static_cast<float>(gainDb), static_cast<float>(q), enabled,
       std::clamp(static_cast<int>(filterType), 0, 6)};
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setDynamics(jsi::Runtime&, double sessionId, double thresholdDb,
@@ -120,6 +124,7 @@ void NativeProfessionalAudio::setDynamics(jsi::Runtime&, double sessionId, doubl
   parameters.compressorAttackMs = static_cast<float>(attackMs);
   parameters.compressorReleaseMs = static_cast<float>(releaseMs);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setNoiseGate(jsi::Runtime&, double sessionId, bool enabled, double thresholdDb, double attackMs, double holdMs, double releaseMs, double rangeDb) {
@@ -134,6 +139,7 @@ void NativeProfessionalAudio::setNoiseGate(jsi::Runtime&, double sessionId, bool
   parameters.noiseGate.releaseMs = static_cast<float>(releaseMs);
   parameters.noiseGate.rangeDb = static_cast<float>(rangeDb);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setExpander(jsi::Runtime&, double sessionId, bool enabled, double thresholdDb, double ratio, double attackMs, double releaseMs, double rangeDb) {
@@ -148,6 +154,7 @@ void NativeProfessionalAudio::setExpander(jsi::Runtime&, double sessionId, bool 
   parameters.expander.releaseMs = static_cast<float>(releaseMs);
   parameters.expander.rangeDb = static_cast<float>(rangeDb);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setMultibandCompressor(jsi::Runtime&, double sessionId, bool enabled,
@@ -168,6 +175,7 @@ void NativeProfessionalAudio::setMultibandCompressor(jsi::Runtime&, double sessi
   parameters.multibandCompressor.releaseMs = static_cast<float>(releaseMs);
   parameters.multibandCompressor.makeupGainDb = static_cast<float>(makeupGainDb);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setDeEsser(jsi::Runtime&, double sessionId, bool enabled, double frequencyHz,
@@ -185,6 +193,7 @@ void NativeProfessionalAudio::setDeEsser(jsi::Runtime&, double sessionId, bool e
   parameters.deEsser.attackMs = static_cast<float>(attackMs);
   parameters.deEsser.releaseMs = static_cast<float>(releaseMs);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setDynamicEq(jsi::Runtime&, double sessionId, bool enabled,
@@ -203,6 +212,7 @@ void NativeProfessionalAudio::setDynamicEq(jsi::Runtime&, double sessionId, bool
   parameters.dynamicEq.attackMs = static_cast<float>(attackMs);
   parameters.dynamicEq.releaseMs = static_cast<float>(releaseMs);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setTransientShaper(jsi::Runtime&, double sessionId, bool enabled,
@@ -218,6 +228,7 @@ void NativeProfessionalAudio::setTransientShaper(jsi::Runtime&, double sessionId
   parameters.transientShaper.attackMs = static_cast<float>(attackMs);
   parameters.transientShaper.releaseMs = static_cast<float>(releaseMs);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setRestoration(jsi::Runtime&, double sessionId, bool noiseReduction,
@@ -232,6 +243,7 @@ void NativeProfessionalAudio::setRestoration(jsi::Runtime&, double sessionId, bo
                             static_cast<float>(reductionDb), static_cast<float>(clickThreshold),
                             static_cast<float>(clipCeiling)};
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setAdvancedProcessing(jsi::Runtime&, double sessionId, bool agcEnabled,
@@ -259,6 +271,7 @@ void NativeProfessionalAudio::setAdvancedProcessing(jsi::Runtime&, double sessio
   parameters.advanced.saturationDrive = static_cast<float>(saturationDrive);
   parameters.advanced.saturationMix = static_cast<float>(saturationMix);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setMasterAutomation(jsi::Runtime&, double sessionId,
@@ -288,6 +301,7 @@ void NativeProfessionalAudio::setMasterAutomation(jsi::Runtime&, double sessionI
             parameters.masterAutomation.points.begin() + parameters.masterAutomation.count,
             [](const auto& left, const auto& right) { return left.timeMs < right.timeMs; });
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
@@ -300,6 +314,7 @@ void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double t
   parameters.delayFeedback = static_cast<float>(feedback);
   parameters.delayMix = static_cast<float>(mix);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setStereoWidth(jsi::Runtime&, double sessionId, double width) {
@@ -309,6 +324,7 @@ void NativeProfessionalAudio::setStereoWidth(jsi::Runtime&, double sessionId, do
   auto parameters = engine->parameters();
   parameters.stereoWidth = static_cast<float>(width);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setReverb(jsi::Runtime&, double sessionId, double roomSize,
@@ -323,6 +339,7 @@ void NativeProfessionalAudio::setReverb(jsi::Runtime&, double sessionId, double 
   parameters.reverbDry = static_cast<float>(dry);
   parameters.reverbWidth = static_cast<float>(width);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setChorus(jsi::Runtime&, double sessionId, double rateHz,
@@ -335,6 +352,7 @@ void NativeProfessionalAudio::setChorus(jsi::Runtime&, double sessionId, double 
   parameters.chorusDepth = static_cast<float>(depth);
   parameters.chorusMix = static_cast<float>(mix);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setEffectsRack(jsi::Runtime&, double sessionId, double delayMode,
@@ -358,6 +376,7 @@ void NativeProfessionalAudio::setEffectsRack(jsi::Runtime&, double sessionId, do
   parameters.modulationRateHz = static_cast<float>(modulationRateHz);
   parameters.modulationDepth = static_cast<float>(modulationDepth);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 void NativeProfessionalAudio::setBusRouting(jsi::Runtime&, double sessionId, double auxSendDb,
@@ -369,6 +388,7 @@ void NativeProfessionalAudio::setBusRouting(jsi::Runtime&, double sessionId, dou
   parameters.auxSendDb = static_cast<float>(auxSendDb);
   parameters.auxReturnDb = static_cast<float>(auxReturnDb);
   engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
 }
 
 std::string NativeProfessionalAudio::getMeters(jsi::Runtime&, double sessionId) {

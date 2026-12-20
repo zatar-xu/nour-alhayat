@@ -16,6 +16,7 @@ endif()
 
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
   ../../../../../shared/NativeProfessionalAudio.cpp
+  ../../../../../shared/NourPcmBridge.cpp
   ../../../../../native/audio-core/src/MixerEngine.cpp
   OnLoad.cpp
 )

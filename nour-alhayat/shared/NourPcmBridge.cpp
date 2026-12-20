@@ -1,0 +1,66 @@
+#include "NourPcmBridge.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <mutex>
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+namespace nour::audio::pcm_bridge {
+namespace {
+std::mutex mutex;
+MixerEngine engine;
+juce::AudioBuffer<float> buffer;
+bool prepared = false;
+int preparedRate = 0;
+int preparedChannels = 0;
+MixerParameters currentParameters{};
+bool hasParameters = false;
+}
+
+void setParameters(const MixerParameters& parameters) {
+  std::lock_guard lock(mutex);
+  if (!prepared) {
+    engine.prepare(48000.0, 8192, 2);
+    prepared = true;
+    preparedRate = 48000;
+    preparedChannels = 2;
+  }
+  engine.setParameters(parameters);
+  currentParameters = parameters;
+  hasParameters = true;
+}
+
+bool processPcm16(void* data, int bytes, int channels, int sampleRate) noexcept {
+  if (data == nullptr || bytes <= 0 || (channels != 1 && channels != 2) || sampleRate < 8000) return false;
+  const auto frameBytes = channels * static_cast<int>(sizeof(std::int16_t));
+  if (bytes % frameBytes != 0) return false;
+  const auto samples = bytes / frameBytes;
+  if (samples > 8192) return false;
+  std::lock_guard lock(mutex);
+  if (!prepared || preparedRate != sampleRate || preparedChannels != channels) {
+    engine.prepare(sampleRate, 8192, channels);
+    buffer.setSize(channels, 8192, false, false, true);
+    if (hasParameters) engine.setParameters(currentParameters);
+    prepared = true;
+    preparedRate = sampleRate;
+    preparedChannels = channels;
+  }
+  if (buffer.getNumSamples() < samples) return false;
+  auto* pcm = static_cast<std::int16_t*>(data);
+  for (int channel = 0; channel < channels; ++channel) {
+    auto* dst = buffer.getWritePointer(channel);
+    for (int sample = 0; sample < samples; ++sample)
+      dst[sample] = static_cast<float>(pcm[sample * channels + channel]) / 32768.0f;
+  }
+  buffer.setSize(channels, samples, true, false, true);
+  engine.process(buffer);
+  for (int sample = 0; sample < samples; ++sample) {
+    for (int channel = 0; channel < channels; ++channel) {
+      const auto value = std::clamp(buffer.getSample(channel, sample), -1.0f, 1.0f);
+      pcm[sample * channels + channel] = static_cast<std::int16_t>(value * 32767.0f);
+    }
+  }
+  return true;
+}
+}  // namespace nour::audio::pcm_bridge
