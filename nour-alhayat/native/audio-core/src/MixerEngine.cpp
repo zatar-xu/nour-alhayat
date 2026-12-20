@@ -643,6 +643,45 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     automationSamplePosition_ += buffer.getNumSamples();
   }
 
+  const auto evaluateLane = [&](const MasterAutomation& lane, float timeMs, float fallback) {
+    if (!lane.enabled || lane.count <= 0) return fallback;
+    auto localTime = lane.loopMs > 0.0f ? std::fmod(timeMs, lane.loopMs) : timeMs;
+    float value = lane.points[0].value;
+    if (localTime >= lane.points[lane.count - 1].timeMs) return lane.points[lane.count - 1].value;
+    for (int point = 1; point < lane.count; ++point) {
+      const auto& right = lane.points[static_cast<std::size_t>(point)];
+      const auto& left = lane.points[static_cast<std::size_t>(point - 1)];
+      if (localTime <= right.timeMs) {
+        const auto ratio = std::clamp((localTime - left.timeMs) / std::max(0.001f, right.timeMs - left.timeMs), 0.0f, 1.0f);
+        return left.value + (right.value - left.value) * ratio;
+      }
+    }
+    return value;
+  };
+  if (parameters_.panAutomation.enabled || parameters_.outputGainAutomation.enabled || parameters_.stereoWidthAutomation.enabled) {
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      const auto timeMs = static_cast<float>((automationSamplePosition_ - buffer.getNumSamples() + sample) * 1000.0 / sampleRate_);
+      if (parameters_.outputGainAutomation.enabled) {
+        const auto gainDb = -60.0f + evaluateLane(parameters_.outputGainAutomation, timeMs, 60.0f) * 72.0f;
+        const auto gain = juce::Decibels::decibelsToGain(gainDb);
+        for (int channel = 0; channel < numChannels; ++channel) buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gain);
+      }
+      if (numChannels >= 2 && parameters_.panAutomation.enabled) {
+        const auto pan = evaluateLane(parameters_.panAutomation, timeMs, 0.5f) * 2.0f - 1.0f;
+        const auto angle = (pan + 1.0f) * juce::MathConstants<float>::halfPi * 0.5f;
+        buffer.setSample(0, sample, buffer.getSample(0, sample) * std::cos(angle));
+        buffer.setSample(1, sample, buffer.getSample(1, sample) * std::sin(angle));
+      }
+      if (numChannels >= 2 && parameters_.stereoWidthAutomation.enabled) {
+        const auto width = evaluateLane(parameters_.stereoWidthAutomation, timeMs, 0.5f) * 2.0f;
+        const auto mid = (buffer.getSample(0, sample) + buffer.getSample(1, sample)) * 0.5f;
+        const auto side = (buffer.getSample(0, sample) - buffer.getSample(1, sample)) * 0.5f * width;
+        buffer.setSample(0, sample, mid + side);
+        buffer.setSample(1, sample, mid - side);
+      }
+    }
+  }
+
   if (numChannels >= 2 && parameters_.pan != 0.0f) {
     const auto pan = std::clamp(parameters_.pan, -1.0f, 1.0f);
     const auto angle = (pan + 1.0f) * juce::MathConstants<float>::halfPi * 0.5f;

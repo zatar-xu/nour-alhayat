@@ -332,6 +332,39 @@ void NativeProfessionalAudio::setRoutingAdvanced(jsi::Runtime&, double sessionId
   nour::audio::pcm_bridge::setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setAutomationLane(jsi::Runtime&, double sessionId,
+                                                 std::string parameter, std::string points,
+                                                 bool enabled, double loopMs) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  auto* lane = parameter == "master" ? &parameters.masterAutomation
+      : parameter == "pan" ? &parameters.panAutomation
+      : parameter == "outputGain" ? &parameters.outputGainAutomation
+      : parameter == "stereoWidth" ? &parameters.stereoWidthAutomation : nullptr;
+  if (lane == nullptr) throw std::invalid_argument("Unsupported automation parameter");
+  *lane = {};
+  lane->enabled = enabled;
+  lane->loopMs = std::isfinite(loopMs) ? std::clamp(static_cast<float>(loopMs), 0.0f, 3600000.0f) : 0.0f;
+  std::stringstream stream(points);
+  std::string token;
+  while (std::getline(stream, token, ';') && lane->count < 32) {
+    const auto separator = token.find(':');
+    if (separator == std::string::npos) continue;
+    try {
+      const auto time = std::stof(token.substr(0, separator));
+      const auto value = std::stof(token.substr(separator + 1));
+      if (std::isfinite(time) && std::isfinite(value) && time >= 0.0f)
+        lane->points[static_cast<std::size_t>(lane->count++)] = {time, std::clamp(value, 0.0f, 1.0f)};
+    } catch (...) {}
+  }
+  std::sort(lane->points.begin(), lane->points.begin() + lane->count,
+            [](const auto& left, const auto& right) { return left.timeMs < right.timeMs; });
+  engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

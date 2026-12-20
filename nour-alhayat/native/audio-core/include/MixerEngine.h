@@ -171,6 +171,9 @@ struct MixerParameters {
   RestorationParameters restoration{};
   AdvancedProcessingParameters advanced{};
   MasterAutomation masterAutomation{};
+  MasterAutomation panAutomation{};
+  MasterAutomation outputGainAutomation{};
+  MasterAutomation stereoWidthAutomation{};
   std::array<EqBand, 31> eq{};
 };
 

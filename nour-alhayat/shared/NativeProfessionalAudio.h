@@ -56,6 +56,8 @@ class NativeProfessionalAudio final
   void setHumRemoval(jsi::Runtime& rt, double sessionId, bool enabled, double frequencyHz, double q);
   void setRoutingAdvanced(jsi::Runtime& rt, double sessionId, double subgroupGainDb,
                           double fxSendDb, double fxReturnDb, double parallelMix);
+  void setAutomationLane(jsi::Runtime& rt, double sessionId, std::string parameter,
+                         std::string points, bool enabled, double loopMs);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

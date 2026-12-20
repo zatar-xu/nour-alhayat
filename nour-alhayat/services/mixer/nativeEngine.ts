@@ -18,6 +18,7 @@ export interface ProfessionalAudioNative {
   setMasterAutomation(sessionId: number, points: string, enabled: boolean, loopMs: number): void;
   setHumRemoval(sessionId: number, enabled: boolean, frequencyHz: number, q: number): void;
   setRoutingAdvanced(sessionId: number, subgroupGainDb: number, fxSendDb: number, fxReturnDb: number, parallelMix: number): void;
+  setAutomationLane(sessionId: number, parameter: string, points: string, enabled: boolean, loopMs: number): void;
   setDelay(sessionId: number, timeMs: number, feedback: number, mix: number): void;
   setStereoWidth(sessionId: number, width: number): void;
   setBusRouting(sessionId: number, auxSendDb: number, auxReturnDb: number): void;
