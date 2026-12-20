@@ -41,6 +41,10 @@ class NativeProfessionalAudio final
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,
                  double wet, double dry, double width);
   void setChorus(jsi::Runtime& rt, double sessionId, double rateHz, double depth, double mix);
+  void setEffectsRack(jsi::Runtime& rt, double sessionId, double delayMode, double timeMs,
+                      double feedback, double mix, double tap1Ms, double tap2Ms, double tap3Ms,
+                      double tap1Gain, double tap2Gain, double tap3Gain, double reverbMode,
+                      double modulationMode, double modulationRateHz, double modulationDepth);
   void setBusRouting(jsi::Runtime& rt, double sessionId, double auxSendDb, double auxReturnDb);
   std::string getMeters(jsi::Runtime& rt, double sessionId);
   std::string getSpectrum(jsi::Runtime& rt, double sessionId, double bins);

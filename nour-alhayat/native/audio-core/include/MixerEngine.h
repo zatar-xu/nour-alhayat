@@ -79,6 +79,16 @@ struct MixerParameters {
   float chorusRateHz = 1.5f;
   float chorusDepth = 0.0f;
   float chorusMix = 0.0f;
+  // 0=normal delay, 1=ping-pong, 2=multi-tap.
+  int delayMode = 0;
+  std::array<float, 3> delayTapTimesMs{120.0f, 240.0f, 360.0f};
+  std::array<float, 3> delayTapGains{0.5f, 0.25f, 0.125f};
+  // 0=room, 1=hall, 2=plate, 3=chamber, 4=spring.
+  int reverbMode = 0;
+  // 0=chorus, 1=flanger, 2=tremolo, 3=vibrato.
+  int modulationMode = 0;
+  float modulationRateHz = 1.5f;
+  float modulationDepth = 0.0f;
   float auxSendDb = -60.0f;
   float auxReturnDb = 0.0f;
   bool bypass = false;
@@ -137,6 +147,12 @@ class MixerEngine final {
   Filter deEsserFilter_[2];
   float deEsserEnvelope_ = 0.0f;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
+  std::array<juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>, 3> delayTaps_{{
+      juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000),
+      juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000),
+      juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000)}};
+  juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> modulationDelay_{48000};
+  float modulationPhase_ = 0.0f;
   juce::dsp::Reverb reverb_;
   juce::dsp::Chorus<float> chorus_;
   juce::AudioBuffer<float> auxBuffer_;

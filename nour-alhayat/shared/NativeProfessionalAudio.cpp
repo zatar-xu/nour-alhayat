@@ -213,6 +213,29 @@ void NativeProfessionalAudio::setChorus(jsi::Runtime&, double sessionId, double 
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setEffectsRack(jsi::Runtime&, double sessionId, double delayMode,
+                                              double timeMs, double feedback, double mix,
+                                              double tap1Ms, double tap2Ms, double tap3Ms,
+                                              double tap1Gain, double tap2Gain, double tap3Gain,
+                                              double reverbMode, double modulationMode,
+                                              double modulationRateHz, double modulationDepth) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.delayMode = static_cast<int>(delayMode);
+  parameters.delayTimeMs = static_cast<float>(timeMs);
+  parameters.delayFeedback = static_cast<float>(feedback);
+  parameters.delayMix = static_cast<float>(mix);
+  parameters.delayTapTimesMs = {static_cast<float>(tap1Ms), static_cast<float>(tap2Ms), static_cast<float>(tap3Ms)};
+  parameters.delayTapGains = {static_cast<float>(tap1Gain), static_cast<float>(tap2Gain), static_cast<float>(tap3Gain)};
+  parameters.reverbMode = static_cast<int>(reverbMode);
+  parameters.modulationMode = static_cast<int>(modulationMode);
+  parameters.modulationRateHz = static_cast<float>(modulationRateHz);
+  parameters.modulationDepth = static_cast<float>(modulationDepth);
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setBusRouting(jsi::Runtime&, double sessionId, double auxSendDb,
                                             double auxReturnDb) {
   std::lock_guard lock(mutex_);

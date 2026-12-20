@@ -31,6 +31,12 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   compressor_.prepare(spec);
   delayLine_.prepare(spec);
   delayLine_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
+  for (auto& tap : delayTaps_) {
+    tap.prepare(spec);
+    tap.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
+  }
+  modulationDelay_.prepare(spec);
+  modulationDelay_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
   reverb_.prepare(spec);
   chorus_.prepare(spec);
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
@@ -65,6 +71,9 @@ void MixerEngine::reset() noexcept {
   gateGain_ = 1.0f;
   gateHoldSamples_ = 0;
   delayLine_.reset();
+  for (auto& tap : delayTaps_) tap.reset();
+  modulationDelay_.reset();
+  modulationPhase_ = 0.0f;
   reverb_.reset();
   chorus_.reset();
   for (auto& band : multibandCompressors_) band.reset();
@@ -110,6 +119,9 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.delayTimeMs = clampFinite(parameters_.delayTimeMs, 0.0f, 2000.0f, 0.0f);
   parameters_.delayFeedback = clampFinite(parameters_.delayFeedback, 0.0f, 0.95f, 0.0f);
   parameters_.delayMix = clampFinite(parameters_.delayMix, 0.0f, 1.0f, 0.0f);
+  parameters_.delayMode = std::clamp(parameters_.delayMode, 0, 2);
+  for (auto& time : parameters_.delayTapTimesMs) time = clampFinite(time, 1.0f, 2000.0f, 120.0f);
+  for (auto& gain : parameters_.delayTapGains) gain = clampFinite(gain, -1.0f, 1.0f, 0.0f);
   parameters_.stereoWidth = clampFinite(parameters_.stereoWidth, 0.0f, 2.0f, 1.0f);
   parameters_.reverbRoomSize = clampFinite(parameters_.reverbRoomSize, 0.0f, 1.0f, 0.5f);
   parameters_.reverbDamping = clampFinite(parameters_.reverbDamping, 0.0f, 1.0f, 0.5f);
@@ -119,6 +131,10 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.chorusRateHz = clampFinite(parameters_.chorusRateHz, 0.1f, 20.0f, 1.5f);
   parameters_.chorusDepth = clampFinite(parameters_.chorusDepth, 0.0f, 1.0f, 0.0f);
   parameters_.chorusMix = clampFinite(parameters_.chorusMix, 0.0f, 1.0f, 0.0f);
+  parameters_.reverbMode = std::clamp(parameters_.reverbMode, 0, 4);
+  parameters_.modulationMode = std::clamp(parameters_.modulationMode, 0, 3);
+  parameters_.modulationRateHz = clampFinite(parameters_.modulationRateHz, 0.05f, 20.0f, 1.5f);
+  parameters_.modulationDepth = clampFinite(parameters_.modulationDepth, 0.0f, 1.0f, 0.0f);
   parameters_.auxSendDb = clampFinite(parameters_.auxSendDb, -60.0f, 12.0f, -60.0f);
   parameters_.auxReturnDb = clampFinite(parameters_.auxReturnDb, -60.0f, 12.0f, 0.0f);
   parameters_.noiseGate.thresholdDb = clampFinite(parameters_.noiseGate.thresholdDb, -100.0f, 0.0f, -60.0f);
@@ -163,10 +179,15 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   compressor_.setAttack(parameters_.compressorAttackMs);
   compressor_.setRelease(parameters_.compressorReleaseMs);
   delayLine_.setDelay(static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f));
-  reverb_.setParameters({parameters_.reverbRoomSize, parameters_.reverbDamping,
+  for (std::size_t i = 0; i < delayTaps_.size(); ++i)
+    delayTaps_[i].setDelay(static_cast<float>(sampleRate_ * parameters_.delayTapTimesMs[i] / 1000.0f));
+  const std::array<float, 5> roomByMode{parameters_.reverbRoomSize, 0.92f, 0.72f, 0.58f, 0.36f};
+  const std::array<float, 5> dampingByMode{parameters_.reverbDamping, 0.28f, 0.72f, 0.48f, 0.18f};
+  const auto reverbMode = static_cast<std::size_t>(parameters_.reverbMode);
+  reverb_.setParameters({roomByMode[reverbMode], dampingByMode[reverbMode],
                          parameters_.reverbWet, parameters_.reverbDry, parameters_.reverbWidth});
-  chorus_.setRate(parameters_.chorusRateHz);
-  chorus_.setDepth(parameters_.chorusDepth);
+  chorus_.setRate(parameters_.modulationMode == 0 ? parameters_.chorusRateHz : parameters_.modulationRateHz);
+  chorus_.setDepth(parameters_.modulationMode == 0 ? parameters_.chorusDepth : parameters_.modulationDepth);
   chorus_.setMix(parameters_.chorusMix);
   for (std::size_t band = 0; band < multibandCompressors_.size(); ++band) {
     multibandCompressors_[band].setThreshold(parameters_.multibandCompressor.thresholdDb[band]);
@@ -318,7 +339,33 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
         buffer.setSample(channel, sample, buffer.getSample(channel, sample) * reduction);
     }
   }
-  chorus_.process(context);
+  if (parameters_.modulationMode == 0) {
+    chorus_.process(context);
+  } else {
+    const auto depth = parameters_.modulationDepth;
+    const auto rate = parameters_.modulationRateHz;
+    const auto twoPi = juce::MathConstants<float>::twoPi;
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      const auto lfo = 0.5f + 0.5f * std::sin(modulationPhase_);
+      modulationPhase_ += twoPi * rate / static_cast<float>(sampleRate_);
+      if (modulationPhase_ >= twoPi) modulationPhase_ -= twoPi;
+      for (int channel = 0; channel < numChannels; ++channel) {
+        const auto input = buffer.getSample(channel, sample);
+        if (parameters_.modulationMode == 2) {
+          const auto gain = 1.0f - depth * 0.75f + depth * 0.75f * lfo;
+          buffer.setSample(channel, sample, input * gain);
+          continue;
+        }
+        const auto channelLfo = channel == 1 ? 1.0f - lfo : lfo;
+        const auto baseMs = parameters_.modulationMode == 1 ? 2.0f : 12.0f;
+        const auto delayMs = baseMs + depth * (parameters_.modulationMode == 1 ? 8.0f : 18.0f) * channelLfo;
+        const auto delayed = modulationDelay_.popSample(channel, static_cast<float>(sampleRate_ * delayMs / 1000.0f), false);
+        modulationDelay_.pushSample(channel, input);
+        const auto wet = parameters_.chorusMix > 0.0f ? parameters_.chorusMix : depth;
+        buffer.setSample(channel, sample, input * (1.0f - wet) + delayed * wet);
+      }
+    }
+  }
 
   if (parameters_.auxSendDb > -59.9f) {
     juce::dsp::AudioBlock<float> auxBlock(auxBuffer_.getArrayOfWritePointers(),
@@ -335,12 +382,31 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     const auto delayMix = parameters_.delayMix;
     const auto dryMix = 1.0f - delayMix;
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
-      for (int channel = 0; channel < numChannels; ++channel) {
-        const auto input = buffer.getSample(channel, sample);
-        const auto delayed = delayLine_.popSample(channel,
-            static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f), false);
-        delayLine_.pushSample(channel, input + delayed * parameters_.delayFeedback);
-        buffer.setSample(channel, sample, input * dryMix + delayed * delayMix);
+      if (parameters_.delayMode == 2) {
+        for (int channel = 0; channel < numChannels; ++channel) {
+          const auto input = buffer.getSample(channel, sample);
+          float delayed = 0.0f;
+          for (std::size_t tap = 0; tap < delayTaps_.size(); ++tap)
+            delayed += delayTaps_[tap].popSample(channel, static_cast<float>(sampleRate_ * parameters_.delayTapTimesMs[tap] / 1000.0f), false) * parameters_.delayTapGains[tap];
+          for (auto& tap : delayTaps_) tap.pushSample(channel, input + delayed * parameters_.delayFeedback);
+          buffer.setSample(channel, sample, input * dryMix + delayed * delayMix);
+        }
+      } else if (parameters_.delayMode == 1 && numChannels >= 2) {
+        const auto left = buffer.getSample(0, sample);
+        const auto right = buffer.getSample(1, sample);
+        const auto delayedLeft = delayLine_.popSample(0, static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f), false);
+        const auto delayedRight = delayLine_.popSample(1, static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f), false);
+        delayLine_.pushSample(0, left + delayedRight * parameters_.delayFeedback);
+        delayLine_.pushSample(1, right + delayedLeft * parameters_.delayFeedback);
+        buffer.setSample(0, sample, left * dryMix + delayedRight * delayMix);
+        buffer.setSample(1, sample, right * dryMix + delayedLeft * delayMix);
+      } else {
+        for (int channel = 0; channel < numChannels; ++channel) {
+          const auto input = buffer.getSample(channel, sample);
+          const auto delayed = delayLine_.popSample(channel, static_cast<float>(sampleRate_ * parameters_.delayTimeMs / 1000.0f), false);
+          delayLine_.pushSample(channel, input + delayed * parameters_.delayFeedback);
+          buffer.setSample(channel, sample, input * dryMix + delayed * delayMix);
+        }
       }
     }
   }

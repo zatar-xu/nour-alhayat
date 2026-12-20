@@ -20,6 +20,8 @@ export class ProfessionalMixerSession {
     this.native.setDelay(this.id, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5);
     this.native.setBusRouting(this.id, -60 + fx.reverb * 60, 0);
     this.native.setReverb(this.id, 0.3 + fx.reverb * 0.7, 0.5, fx.reverb, 1 - fx.reverb, 1);
+    this.native.setEffectsRack(this.id, 0, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5,
+      120, 240, 360, 0.5, 0.25, 0.125, 0, 0, 1.5, 0);
     this.native.setStereoWidth(this.id, 1);
     const frequencies = [100, 500, 2000, 8000];
     fx.eq.forEach((gain, index) => this.native.setEqBand(this.id, index, frequencies[index] ?? 1000, gain, 0.707, gain !== 0));
@@ -29,6 +31,11 @@ export class ProfessionalMixerSession {
   setExpander(config: {enabled: boolean; thresholdDb: number; ratio: number; attackMs: number; releaseMs: number; rangeDb: number}): void { this.native.setExpander(this.id, config.enabled, config.thresholdDb, config.ratio, config.attackMs, config.releaseMs, config.rangeDb); }
   setMultibandCompressor(config: {enabled: boolean; lowCrossoverHz: number; highCrossoverHz: number; thresholdDb: [number, number, number]; ratio: [number, number, number]; attackMs: number; releaseMs: number; makeupGainDb: number}): void { this.native.setMultibandCompressor(this.id, config.enabled, config.lowCrossoverHz, config.highCrossoverHz, ...config.thresholdDb, ...config.ratio, config.attackMs, config.releaseMs, config.makeupGainDb); }
   setDeEsser(config: {enabled: boolean; frequencyHz: number; q: number; thresholdDb: number; reductionDb: number; attackMs: number; releaseMs: number}): void { this.native.setDeEsser(this.id, config.enabled, config.frequencyHz, config.q, config.thresholdDb, config.reductionDb, config.attackMs, config.releaseMs); }
+  setEffectsRack(config: {delayMode: number; timeMs: number; feedback: number; mix: number; tapTimesMs: [number, number, number]; tapGains: [number, number, number]; reverbMode: number; modulationMode: number; modulationRateHz: number; modulationDepth: number}): void {
+    this.native.setEffectsRack(this.id, config.delayMode, config.timeMs, config.feedback, config.mix,
+      ...config.tapTimesMs, ...config.tapGains, config.reverbMode, config.modulationMode,
+      config.modulationRateHz, config.modulationDepth);
+  }
 
   spectrum(bins = 32): number[] {
     try { return JSON.parse(this.native.getSpectrum(this.id, bins)) as number[]; } catch { return []; }

@@ -52,6 +52,23 @@ export interface Spec extends TurboModule {
     depth: number,
     mix: number,
   ) => void;
+  readonly setEffectsRack: (
+    sessionId: number,
+    delayMode: number,
+    delayTimeMs: number,
+    delayFeedback: number,
+    delayMix: number,
+    tap1Ms: number,
+    tap2Ms: number,
+    tap3Ms: number,
+    tap1Gain: number,
+    tap2Gain: number,
+    tap3Gain: number,
+    reverbMode: number,
+    modulationMode: number,
+    modulationRateHz: number,
+    modulationDepth: number,
+  ) => void;
   readonly setBusRouting: (sessionId: number, auxSendDb: number, auxReturnDb: number) => void;
   readonly getMeters: (sessionId: number) => string;
   readonly getSpectrum: (sessionId: number, bins: number) => string;

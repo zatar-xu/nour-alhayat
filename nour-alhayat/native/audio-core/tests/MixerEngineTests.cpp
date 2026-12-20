@@ -146,6 +146,60 @@ int main() {
     deEsserPeak = std::max(deEsserPeak, std::abs(sibilant.getSample(0, sample)));
   if (!(deEsserPeak < 0.75f)) return 10;
 
+  // Advanced delay modes must remain finite and produce a delayed tail. The
+  // impulse makes this deterministic and avoids relying on subjective audio.
+  for (int mode = 0; mode <= 2; ++mode) {
+    nour::audio::MixerEngine delayEngine;
+    delayEngine.prepare(sampleRate, samples, 2);
+    auto delayParameters = delayEngine.parameters();
+    delayParameters.delayMode = mode;
+    delayParameters.delayTimeMs = 40.0f;
+    delayParameters.delayFeedback = 0.25f;
+    delayParameters.delayMix = 0.8f;
+    delayParameters.delayTapTimesMs = {20.0f, 40.0f, 80.0f};
+    delayParameters.delayTapGains = {0.6f, 0.3f, 0.15f};
+    delayEngine.setParameters(delayParameters);
+    juce::AudioBuffer<float> impulse(2, samples);
+    impulse.clear();
+    impulse.setSample(0, 0, 1.0f);
+    impulse.setSample(1, 0, mode == 1 ? 0.0f : 1.0f);
+    delayEngine.process(impulse);
+    float tail = 0.0f;
+    for (int sample = 1; sample < samples; ++sample) {
+      tail = std::max(tail, std::abs(impulse.getSample(0, sample)) + std::abs(impulse.getSample(1, sample)));
+      if (!std::isfinite(impulse.getSample(0, sample)) || !std::isfinite(impulse.getSample(1, sample))) return 11;
+    }
+    if (!(tail > 0.001f)) return 12;
+  }
+
+  // Reverb presets and modulation modes are real DSP paths, not metadata-only
+  // flags. Every preset must process a finite signal without exploding.
+  for (int reverbMode = 0; reverbMode <= 4; ++reverbMode) {
+    for (int modulationMode = 0; modulationMode <= 3; ++modulationMode) {
+      nour::audio::MixerEngine effectsEngine;
+      effectsEngine.prepare(sampleRate, samples, 2);
+      auto effectsParameters = effectsEngine.parameters();
+      effectsParameters.reverbMode = reverbMode;
+      effectsParameters.reverbWet = 0.35f;
+      effectsParameters.reverbDry = 0.65f;
+      effectsParameters.modulationMode = modulationMode;
+      effectsParameters.modulationRateHz = 2.0f;
+      effectsParameters.modulationDepth = 0.6f;
+      effectsParameters.chorusMix = 0.5f;
+      effectsEngine.setParameters(effectsParameters);
+      juce::AudioBuffer<float> tone(2, samples);
+      for (int sample = 0; sample < samples; ++sample) {
+        const auto value = static_cast<float>(0.2 * std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * sample / sampleRate));
+        tone.setSample(0, sample, value);
+        tone.setSample(1, sample, value);
+      }
+      effectsEngine.process(tone);
+      for (int channel = 0; channel < 2; ++channel)
+        for (int sample = 0; sample < samples; ++sample)
+          if (!std::isfinite(tone.getSample(channel, sample))) return 13;
+    }
+  }
+
   std::cout << "MixerEngine dynamics tests passed; peak=" << peak
             << ", multibandDifference=" << multibandDifference
             << ", deEsserPeak=" << deEsserPeak << '\n';
