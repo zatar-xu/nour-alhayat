@@ -1,8 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
+
+# Keep one native C++ runtime per ABI. React Native and JUCE both consume this
+# shared runtime; static runtime selection here would create duplicate symbols
+# and can produce packaging conflicts when multiple native modules are present.
+set(CMAKE_ANDROID_STL_TYPE c++_shared CACHE STRING "Android C++ runtime" FORCE)
+
 project(appmodules)
 
 include(${REACT_ANDROID_DIR}/cmake-utils/ReactNative-application.cmake)
 add_subdirectory(../../../../../third_party/JUCE ${CMAKE_BINARY_DIR}/JUCE)
+
+if(ANDROID_ABI AND NOT ANDROID_ABI MATCHES "^(armeabi-v7a|arm64-v8a|x86|x86_64)$")
+  message(FATAL_ERROR "Unsupported Android ABI '${ANDROID_ABI}'. Update reactNativeArchitectures and this allow-list together.")
+endif()
 
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
   ../../../../../shared/NativeProfessionalAudio.cpp

@@ -25,6 +25,13 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify Expo config
         run: npx expo config --json >/tmp/expo-config.json
+      - name: Fetch pinned JUCE source
+        env:
+          JUCE_VERSION: 8.0.8
+          JUCE_SHA256: 08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152
+        run: bash scripts/fetch-juce.sh
+      - name: Validate Android native inputs
+        run: bash scripts/verify-android-native.sh
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
