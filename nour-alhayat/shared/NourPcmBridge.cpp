@@ -22,6 +22,7 @@ void setParameters(const MixerParameters& parameters) {
   std::lock_guard lock(mutex);
   if (!prepared) {
     engine.prepare(48000.0, 8192, 2);
+    buffer.setSize(2, 8192, false, false, true);
     prepared = true;
     preparedRate = 48000;
     preparedChannels = 2;
