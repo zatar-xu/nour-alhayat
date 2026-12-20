@@ -189,6 +189,7 @@ export default function MixerScreen() {
     professionalSession.current?.setMastering(mastering.ceilingDb, mastering.releaseMs, mastering.bypass);
     eq31.forEach((gain, index) => professionalSession.current?.setEqBandAdvanced(index, EQ_FREQUENCIES[index], gain, 0.707, gain !== 0, 0));
     professionalSession.current?.setRouting(-60 + auxSend * 60, (auxReturn - 0.5) * 24, stereoWidth * 2);
+    professionalSession.current?.setRoutingAdvanced(0, -60 + auxSend * 60, (auxReturn - 0.5) * 24, auxSend);
   }, [liveMixer, fx, eq31, noiseGate, expander, dynamicEq, transientShaper, restoration, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth]);
 
   useEffect(() => {

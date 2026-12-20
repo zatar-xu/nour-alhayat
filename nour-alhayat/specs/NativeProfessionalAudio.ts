@@ -38,6 +38,7 @@ export interface Spec extends TurboModule {
   readonly setAdvancedProcessing: (sessionId: number, agcEnabled: boolean, agcTargetDb: number, agcMaxGainDb: number, agcAttackMs: number, agcReleaseMs: number, upwardEnabled: boolean, upwardThresholdDb: number, upwardRatio: number, upwardMaxGainDb: number, saturationEnabled: boolean, saturationMode: number, saturationDrive: number, saturationMix: number) => void;
   readonly setMasterAutomation: (sessionId: number, points: string, enabled: boolean, loopMs: number) => void;
   readonly setHumRemoval: (sessionId: number, enabled: boolean, frequencyHz: number, q: number) => void;
+  readonly setRoutingAdvanced: (sessionId: number, subgroupGainDb: number, fxSendDb: number, fxReturnDb: number, parallelMix: number) => void;
   readonly setDelay: (
     sessionId: number,
     timeMs: number,

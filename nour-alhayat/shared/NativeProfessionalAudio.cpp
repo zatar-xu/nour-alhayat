@@ -317,6 +317,21 @@ void NativeProfessionalAudio::setHumRemoval(jsi::Runtime&, double sessionId, boo
   nour::audio::pcm_bridge::setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setRoutingAdvanced(jsi::Runtime&, double sessionId,
+                                                  double subgroupGainDb, double fxSendDb,
+                                                  double fxReturnDb, double parallelMix) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.subgroupGainDb = static_cast<float>(subgroupGainDb);
+  parameters.fxSendDb = static_cast<float>(fxSendDb);
+  parameters.fxReturnDb = static_cast<float>(fxReturnDb);
+  parameters.parallelMix = static_cast<float>(parallelMix);
+  engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

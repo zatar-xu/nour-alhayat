@@ -157,6 +157,10 @@ struct MixerParameters {
   float modulationDepth = 0.0f;
   float auxSendDb = -60.0f;
   float auxReturnDb = 0.0f;
+  float subgroupGainDb = 0.0f;
+  float fxSendDb = -60.0f;
+  float fxReturnDb = 0.0f;
+  float parallelMix = 0.0f;
   bool bypass = false;
   NoiseGateParameters noiseGate{};
   ExpanderParameters expander{};

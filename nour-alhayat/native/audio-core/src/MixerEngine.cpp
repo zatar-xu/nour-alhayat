@@ -163,6 +163,10 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.modulationDepth = clampFinite(parameters_.modulationDepth, 0.0f, 1.0f, 0.0f);
   parameters_.auxSendDb = clampFinite(parameters_.auxSendDb, -60.0f, 12.0f, -60.0f);
   parameters_.auxReturnDb = clampFinite(parameters_.auxReturnDb, -60.0f, 12.0f, 0.0f);
+  parameters_.subgroupGainDb = clampFinite(parameters_.subgroupGainDb, -60.0f, 12.0f, 0.0f);
+  parameters_.fxSendDb = clampFinite(parameters_.fxSendDb, -60.0f, 12.0f, -60.0f);
+  parameters_.fxReturnDb = clampFinite(parameters_.fxReturnDb, -60.0f, 12.0f, 0.0f);
+  parameters_.parallelMix = clampFinite(parameters_.parallelMix, 0.0f, 1.0f, 0.0f);
   parameters_.noiseGate.thresholdDb = clampFinite(parameters_.noiseGate.thresholdDb, -100.0f, 0.0f, -60.0f);
   parameters_.noiseGate.attackMs = clampFinite(parameters_.noiseGate.attackMs, 0.01f, 2000.0f, 1.0f);
   parameters_.noiseGate.holdMs = clampFinite(parameters_.noiseGate.holdMs, 0.0f, 5000.0f, 0.0f);
@@ -386,10 +390,11 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   }
 
   // Capture a post-input-gain copy for the auxiliary bus before inserts.
+  buffer.applyGain(juce::Decibels::decibelsToGain(parameters_.subgroupGainDb));
   const auto auxChannels = std::min(auxBuffer_.getNumChannels(), numChannels);
   for (int channel = 0; channel < auxChannels; ++channel)
     auxBuffer_.copyFrom(channel, 0, buffer, channel, 0, buffer.getNumSamples());
-  auxBuffer_.applyGain(juce::Decibels::decibelsToGain(parameters_.auxSendDb));
+  auxBuffer_.applyGain(juce::Decibels::decibelsToGain(parameters_.fxSendDb));
   for (std::size_t i = 0; i < filters_.size(); ++i) {
     if (parameters_.eq[i].enabled) filters_[i].process(context);
   }
@@ -564,9 +569,15 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
                                           static_cast<size_t>(buffer.getNumSamples()));
     juce::dsp::ProcessContextReplacing<float> auxContext(auxBlock);
     reverb_.process(auxContext);
-    const auto returnGain = juce::Decibels::decibelsToGain(parameters_.auxReturnDb);
-    for (int channel = 0; channel < auxChannels; ++channel)
-      buffer.addFrom(channel, 0, auxBuffer_, channel, 0, buffer.getNumSamples(), returnGain);
+    const auto returnGain = juce::Decibels::decibelsToGain(parameters_.fxReturnDb);
+    const auto parallel = parameters_.parallelMix;
+    for (int channel = 0; channel < auxChannels; ++channel) {
+      for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto dry = buffer.getSample(channel, sample);
+        const auto wet = auxBuffer_.getSample(channel, sample) * returnGain;
+        buffer.setSample(channel, sample, dry * (1.0f - parallel) + (dry + wet) * parallel);
+      }
+    }
   }
 
   if (parameters_.delayMix > 0.0f && parameters_.delayTimeMs > 0.0f) {

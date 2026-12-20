@@ -39,6 +39,7 @@ export class ProfessionalMixerSession {
   setMasterAutomation(points: Array<{timeMs: number; value: number}>, enabled: boolean, loopMs = 0): void { const encoded = points.map((point) => `${point.timeMs}:${point.value}`).join(';'); this.native.setMasterAutomation(this.id, encoded, enabled, loopMs); }
   setMastering(ceilingDb: number, releaseMs: number, bypass: boolean): void { this.native.setCoreParameters(this.id, 0, 0, 0, ceilingDb, releaseMs, bypass); }
   setHumRemoval(enabled: boolean, frequencyHz = 50, q = 8): void { this.native.setHumRemoval(this.id, enabled, frequencyHz, q); }
+  setRoutingAdvanced(subgroupGainDb: number, fxSendDb: number, fxReturnDb: number, parallelMix: number): void { this.native.setRoutingAdvanced(this.id, subgroupGainDb, fxSendDb, fxReturnDb, parallelMix); }
   setEffectsRack(config: {delayMode: number; timeMs: number; feedback: number; mix: number; tapTimesMs: [number, number, number]; tapGains: [number, number, number]; reverbMode: number; modulationMode: number; modulationRateHz: number; modulationDepth: number}): void {
     this.native.setEffectsRack(this.id, config.delayMode, config.timeMs, config.feedback, config.mix,
       ...config.tapTimesMs, ...config.tapGains, config.reverbMode, config.modulationMode,

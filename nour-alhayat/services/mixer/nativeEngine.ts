@@ -17,6 +17,7 @@ export interface ProfessionalAudioNative {
   setAdvancedProcessing(sessionId: number, agcEnabled: boolean, agcTargetDb: number, agcMaxGainDb: number, agcAttackMs: number, agcReleaseMs: number, upwardEnabled: boolean, upwardThresholdDb: number, upwardRatio: number, upwardMaxGainDb: number, saturationEnabled: boolean, saturationMode: number, saturationDrive: number, saturationMix: number): void;
   setMasterAutomation(sessionId: number, points: string, enabled: boolean, loopMs: number): void;
   setHumRemoval(sessionId: number, enabled: boolean, frequencyHz: number, q: number): void;
+  setRoutingAdvanced(sessionId: number, subgroupGainDb: number, fxSendDb: number, fxReturnDb: number, parallelMix: number): void;
   setDelay(sessionId: number, timeMs: number, feedback: number, mix: number): void;
   setStereoWidth(sessionId: number, width: number): void;
   setBusRouting(sessionId: number, auxSendDb: number, auxReturnDb: number): void;
