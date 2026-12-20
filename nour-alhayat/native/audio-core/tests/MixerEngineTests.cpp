@@ -352,7 +352,11 @@ int main() {
       analyzerBuffer.setSample(0, sample, leftValue);
       analyzerBuffer.setSample(1, sample, rightValue);
     }
+    const auto inputPeak = analyzerBuffer.getMagnitude(0, analyzerBlock);
     analyzerEngine.process(analyzerBuffer);
+    if (block == 0 || block == 31)
+      std::cerr << "analyzer block=" << block << " inputPeak=" << inputPeak
+                << " outputPeak=" << analyzerBuffer.getMagnitude(0, analyzerBlock) << "\n";
   }
   for (const auto value : analyzerEngine.waveform())
     if (!std::isfinite(value) || value < 0.0f) return fail(14);
