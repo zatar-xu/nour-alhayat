@@ -53,6 +53,11 @@
     "jsSrcsDir": "specs",
     "android": {
       "javaPackageName": "com.personal.nouralhayat.specs"
+    },
+    "ios": {
+      "modulesProvider": {
+        "NativeProfessionalAudio": "NativeProfessionalAudioProvider"
+      }
     }
   }
 }
