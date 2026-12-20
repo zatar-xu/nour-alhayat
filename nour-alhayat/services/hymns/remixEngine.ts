@@ -32,7 +32,7 @@ export async function setDeckPitch(id: DeckId, semitones: number): Promise<void>
   if (!effect) throw new Error('Pitch Shift غير متاح على هذا النظام الصوتي');
   deck.effects.pitchShift = effect;
   effect.enabled = shift !== 0;
-  effect.setMany({ shift, windowSize: 1024, overlap: 4 });
+  effect.setMany({ shift, windowSize: 1024, crossfade: 512 });
   pitches[id] = shift;
 }
 export function getDeckPitch(id: DeckId): number { return pitches[id]; }
