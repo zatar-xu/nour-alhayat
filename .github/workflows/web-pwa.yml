@@ -57,7 +57,7 @@ jobs:
           # The Pages deployment is a project site. A base URL keeps the
           # relative Expo bundles valid when the browser opens /bible,
           # /agpeya, /hymns, or /mixer directly.
-          find dist -maxdepth 1 -type f -name '*.html' -print0 | xargs -0 sed -i \
+          find dist -type f -name '*.html' -print0 | xargs -0 sed -i \
             -e 's|<head>|<head><base href="/nour-alhayat/">|'
       - name: Configure Pages
         uses: actions/configure-pages@v5
