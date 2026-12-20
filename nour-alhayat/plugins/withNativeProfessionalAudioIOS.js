@@ -4,6 +4,7 @@ const {
   IOSConfig,
   createRunOncePlugin,
   withDangerousMod,
+  withInfoPlist,
   withXcodeProject,
 } = require('@expo/config-plugins');
 const { addBuildSourceFileToGroup } = IOSConfig.XcodeUtils;
@@ -69,6 +70,25 @@ function copySources(config) {
   }]);
 }
 
+function configureAudioInfoPlist(config) {
+  return withInfoPlist(config, (config) => {
+    const infoPlist = config.modResults;
+    const backgroundModes = Array.isArray(infoPlist.UIBackgroundModes)
+      ? infoPlist.UIBackgroundModes
+      : [];
+
+    if (!backgroundModes.includes('audio')) {
+      backgroundModes.push('audio');
+    }
+    infoPlist.UIBackgroundModes = backgroundModes;
+    infoPlist.NSMicrophoneUsageDescription =
+      infoPlist.NSMicrophoneUsageDescription ||
+      'يحتاج نور الحياة إلى الميكروفون لتشغيل الميكسر.';
+    config.modResults = infoPlist;
+    return config;
+  });
+}
+
 function linkSourcesAndSettings(config) {
   return withXcodeProject(config, (config) => {
     const projectName = IOSConfig.XcodeUtils.getProjectName(config.modRequest.projectRoot);
@@ -122,7 +142,7 @@ function linkSourcesAndSettings(config) {
 }
 
 function withNativeProfessionalAudioIOS(config) {
-  return linkSourcesAndSettings(copySources(config));
+  return linkSourcesAndSettings(copySources(configureAudioInfoPlist(config)));
 }
 
 module.exports = createRunOncePlugin(
