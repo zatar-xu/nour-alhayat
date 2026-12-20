@@ -26,6 +26,8 @@ class NativeProfessionalAudio final
                  double gainDb, double q, bool enabled);
   void setDynamics(jsi::Runtime& rt, double sessionId, double thresholdDb, double ratio,
                    double attackMs, double releaseMs);
+  void setNoiseGate(jsi::Runtime& rt, double sessionId, bool enabled, double thresholdDb, double attackMs, double holdMs, double releaseMs, double rangeDb);
+  void setExpander(jsi::Runtime& rt, double sessionId, bool enabled, double thresholdDb, double ratio, double attackMs, double releaseMs, double rangeDb);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

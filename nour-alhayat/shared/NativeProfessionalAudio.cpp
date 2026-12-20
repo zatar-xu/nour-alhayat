@@ -101,6 +101,34 @@ void NativeProfessionalAudio::setDynamics(jsi::Runtime&, double sessionId, doubl
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setNoiseGate(jsi::Runtime&, double sessionId, bool enabled, double thresholdDb, double attackMs, double holdMs, double releaseMs, double rangeDb) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.noiseGate.enabled = enabled;
+  parameters.noiseGate.thresholdDb = static_cast<float>(thresholdDb);
+  parameters.noiseGate.attackMs = static_cast<float>(attackMs);
+  parameters.noiseGate.holdMs = static_cast<float>(holdMs);
+  parameters.noiseGate.releaseMs = static_cast<float>(releaseMs);
+  parameters.noiseGate.rangeDb = static_cast<float>(rangeDb);
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setExpander(jsi::Runtime&, double sessionId, bool enabled, double thresholdDb, double ratio, double attackMs, double releaseMs, double rangeDb) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.expander.enabled = enabled;
+  parameters.expander.thresholdDb = static_cast<float>(thresholdDb);
+  parameters.expander.ratio = static_cast<float>(ratio);
+  parameters.expander.attackMs = static_cast<float>(attackMs);
+  parameters.expander.releaseMs = static_cast<float>(releaseMs);
+  parameters.expander.rangeDb = static_cast<float>(rangeDb);
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

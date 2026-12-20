@@ -27,6 +27,8 @@ export interface Spec extends TurboModule {
     attackMs: number,
     releaseMs: number,
   ) => void;
+  readonly setNoiseGate: (sessionId: number, enabled: boolean, thresholdDb: number, attackMs: number, holdMs: number, releaseMs: number, rangeDb: number) => void;
+  readonly setExpander: (sessionId: number, enabled: boolean, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number, rangeDb: number) => void;
   readonly setDelay: (
     sessionId: number,
     timeMs: number,

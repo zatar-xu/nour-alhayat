@@ -6,6 +6,8 @@ export interface ProfessionalAudioNative {
   setCoreParameters(sessionId: number, inputGainDb: number, outputGainDb: number, pan: number, limiterCeilingDb: number, limiterReleaseMs: number, bypass: boolean): void;
   setEqBand(sessionId: number, bandIndex: number, frequencyHz: number, gainDb: number, q: number, enabled: boolean): void;
   setDynamics(sessionId: number, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number): void;
+  setNoiseGate(sessionId: number, enabled: boolean, thresholdDb: number, attackMs: number, holdMs: number, releaseMs: number, rangeDb: number): void;
+  setExpander(sessionId: number, enabled: boolean, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number, rangeDb: number): void;
   setDelay(sessionId: number, timeMs: number, feedback: number, mix: number): void;
   setStereoWidth(sessionId: number, width: number): void;
   setBusRouting(sessionId: number, auxSendDb: number, auxReturnDb: number): void;
