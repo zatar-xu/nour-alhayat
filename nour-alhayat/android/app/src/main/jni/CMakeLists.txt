@@ -16,7 +16,6 @@ target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
   juce::juce_audio_devices
   juce::juce_audio_formats
-  juce::juce_audio_sources
   juce::juce_dsp
   juce::juce_audio_basics
   juce::juce_core
