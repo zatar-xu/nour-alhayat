@@ -41,6 +41,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.hls.offline.HlsDownloader
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -326,10 +327,19 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
 
     val pcmProcessor = NourPcmBridgeAudioProcessor()
     val audioSink = DefaultAudioSink.Builder(this)
-      .setAudioProcessors(pcmProcessor)
+      .setAudioProcessors(arrayOf(pcmProcessor))
       .build()
-    val built = ExoPlayer.Builder(this)
-      .setAudioSink(audioSink)
+    // Media3 1.11 no longer exposes ExoPlayer.Builder.setAudioSink. Inject the
+    // same sink through the renderer factory so the RNTP session remains the
+    // single playback path and the PCM processor is still on the real output.
+    val renderersFactory = object : DefaultRenderersFactory(this) {
+      override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean,
+      ): AudioSink = audioSink
+    }
+    val built = ExoPlayer.Builder(this, renderersFactory)
       .setMediaSourceFactory(LiveRefreshMediaSourceFactory(mediaSourceFactory))
       .setAudioAttributes(audioAttributes, config.audioMixing != "mix")
       .setHandleAudioBecomingNoisy(config.handleAudioBecomingNoisy)
