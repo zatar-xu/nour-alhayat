@@ -115,29 +115,32 @@ async function downloadHymnMediaOnce(video: HymnVideo, onProgress?: (progress: n
 }
 
 export async function downloadHymn(video: HymnVideo, type: 'video' | 'audio', onProgress?: (progress: number) => void): Promise<string> {
-  const directory = type === 'video' ? VIDEO_DIR : AUDIO_DIR;
-  const extension = type === 'video' ? 'mp4' : 'mp3';
-  await ensureDirectory(directory);
-  const localUri = `${directory}${video.videoId}.${extension}`;
-  const existing = await FileSystem.getInfoAsync(localUri);
-  if (existing.exists && (existing.size ?? 0) > 1024) {
-    onProgress?.(1);
-    await touchHymnCacheAsset(video.videoId, type);
-    return localUri;
-  }
   const key = `${type}:${video.videoId}`;
   const running = downloadRequests.get(key);
   if (running) return running;
-  const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
-  const remoteUrl = `${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=${type}`;
-  const request = downloadRemote(remoteUrl, localUri, onProgress);
-  downloadRequests.set(key, request);
-  try {
-    const uri = await request;
+  // Register before the first await so two callers cannot both pass the
+  // filesystem check and create duplicate .part downloads.
+  const request = (async () => {
+    const directory = type === 'video' ? VIDEO_DIR : AUDIO_DIR;
+    const extension = type === 'video' ? 'mp4' : 'mp3';
+    await ensureDirectory(directory);
+    const localUri = `${directory}${video.videoId}.${extension}`;
+    const existing = await FileSystem.getInfoAsync(localUri);
+    if (existing.exists && (existing.size ?? 0) > 1024) {
+      onProgress?.(1);
+      await touchHymnCacheAsset(video.videoId, type);
+      return localUri;
+    }
+    const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
+    const remoteUrl = `${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=${type}`;
+    const uri = await downloadRemote(remoteUrl, localUri, onProgress);
     const info = await FileSystem.getInfoAsync(uri);
     if (info.exists && (info.size ?? 0) > 1024) await recordHymnAsset(video.videoId, video.title, { kind: type, uri, sizeBytes: info.size!, createdAt: Date.now(), lastAccessedAt: Date.now() });
     return uri;
-  } finally { downloadRequests.delete(key); }
+  })();
+  const settled = request.finally(() => { if (downloadRequests.get(key) === settled) downloadRequests.delete(key); });
+  downloadRequests.set(key, settled);
+  return settled;
 }
 
 export async function isHymnDownloaded(videoId: string, type: 'video' | 'audio'): Promise<boolean> {
