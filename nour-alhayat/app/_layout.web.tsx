@@ -6,10 +6,32 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import WebHome from './index.web';
+import BibleHome from './(tabs)/bible/index';
+import BibleBook from './(tabs)/bible/[bookId]';
+import AgpeyaHome from './(tabs)/agpeya/index';
+import AgpeyaHour from './(tabs)/agpeya/[hour]';
+import HymnsHome from './(tabs)/hymns/index';
+import HymnsLibrary from './(tabs)/hymns/library';
+import HymnVideo from './(tabs)/hymns/[videoId].web';
+import Mixer from './(tabs)/mixer';
+import Settings from './(tabs)/settings';
 
 export default function WebRootLayout() {
   const pathname = usePathname();
-  const isRoot = pathname === '/' || pathname === '' || pathname.endsWith('/nour-alhayat') || pathname.endsWith('/nour-alhayat/');
+  const routePath = pathname.replace(/^\/nour-alhayat/, '').replace(/^\/+|\/+$/g, '');
+  const segments = routePath ? routePath.split('/') : [];
+  const isRoot = segments.length === 0;
+  const routeComponent = isRoot ? <WebHome />
+    : segments[0] === 'bible' && segments.length === 1 ? <BibleHome />
+    : segments[0] === 'bible' ? <BibleBook />
+    : segments[0] === 'agpeya' && segments.length === 1 ? <AgpeyaHome />
+    : segments[0] === 'agpeya' ? <AgpeyaHour />
+    : segments[0] === 'hymns' && segments.length === 1 ? <HymnsHome />
+    : segments[0] === 'hymns' && segments[1] === 'library' ? <HymnsLibrary />
+    : segments[0] === 'hymns' ? <HymnVideo />
+    : segments[0] === 'mixer' ? <Mixer />
+    : segments[0] === 'settings' ? <Settings />
+    : null;
   useEffect(() => {
     const showRuntimeError = (message: string) => {
       const root = document.getElementById('root');
@@ -44,7 +66,7 @@ export default function WebRootLayout() {
       <SafeAreaProvider>
         <View style={{ flex: 1, backgroundColor: '#0f1720' }}>
           <ThemeProvider>
-            {isRoot ? <WebHome /> : <Stack screenOptions={{ headerShown: false }} />}
+            {routeComponent || <Stack screenOptions={{ headerShown: false }} />}
           </ThemeProvider>
         </View>
       </SafeAreaProvider>
