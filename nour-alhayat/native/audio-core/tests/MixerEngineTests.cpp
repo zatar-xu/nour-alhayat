@@ -12,6 +12,7 @@ bool near(float actual, float expected, float tolerance) {
 }
 
 int main() {
+  const auto fail = [](int code) { std::cerr << "MixerEngine test failure code=" << code << "\n"; return code; };
   constexpr double sampleRate = 48000.0;
   constexpr int samples = 4800;
   juce::AudioBuffer<float> buffer(2, samples);
@@ -36,10 +37,10 @@ int main() {
   float peak = 0.0f;
   for (int sample = 0; sample < samples; ++sample) {
     peak = std::max(peak, std::abs(buffer.getSample(0, sample)));
-    if (!std::isfinite(buffer.getSample(0, sample))) return 2;
+    if (!std::isfinite(buffer.getSample(0, sample))) return fail(2);
   }
-  if (!(peak > 0.01f && peak < 1.0f)) return 3;
-  if (!near(buffer.getSample(0, 0), buffer.getSample(1, 0), 0.0001f)) return 4;
+  if (!(peak > 0.01f && peak < 1.0f)) return fail(3);
+  if (!near(buffer.getSample(0, 0), buffer.getSample(1, 0), 0.0001f)) return fail(4);
 
   // Noise gate: a signal below threshold is attenuated, while a signal above
   // threshold opens the gate after the configured attack time.
@@ -58,7 +59,7 @@ int main() {
   quiet.addSample(0, 0, 0.001f);
   quiet.addSample(1, 0, 0.001f);
   gateEngine.process(quiet);
-  if (!(std::abs(quiet.getSample(0, 0)) < 0.001f)) return 5;
+  if (!(std::abs(quiet.getSample(0, 0)) < 0.001f)) return fail(5);
 
   juce::AudioBuffer<float> loud(2, 1024);
   loud.clear();
@@ -67,7 +68,7 @@ int main() {
     loud.setSample(1, sample, 0.5f);
   }
   gateEngine.process(loud);
-  if (!(loud.getSample(0, 1023) > 0.1f)) return 6;
+  if (!(loud.getSample(0, 1023) > 0.1f)) return fail(6);
 
   // Expander: below-threshold material is reduced by the configured ratio,
   // without requiring the gate to be enabled.
@@ -88,7 +89,7 @@ int main() {
     expanded.setSample(1, sample, 0.01f);
   }
   expanderEngine.process(expanded);
-  if (!(expanded.getSample(0, 1023) > 0.0f && expanded.getSample(0, 1023) < 0.01f)) return 7;
+  if (!(expanded.getSample(0, 1023) > 0.0f && expanded.getSample(0, 1023) < 0.01f)) return fail(7);
 
   // Multiband compressor: processing must alter a deterministic broadband
   // signal, while keeping all samples finite and the stereo channels linked.
@@ -118,9 +119,9 @@ int main() {
   for (int sample = 0; sample < samples; ++sample) {
     multibandDifference += std::abs(broadband.getSample(0, sample) - broadbandInput.getSample(0, sample));
     if (!std::isfinite(broadband.getSample(0, sample)) ||
-        !near(broadband.getSample(0, sample), broadband.getSample(1, sample), 0.0001f)) return 8;
+        !near(broadband.getSample(0, sample), broadband.getSample(1, sample), 0.0001f)) return fail(8);
   }
-  if (!(multibandDifference > 0.1f)) return 9;
+  if (!(multibandDifference > 0.1f)) return fail(9);
 
   // De-esser: a strong sibilant-band tone is attenuated by the real band-pass
   // detector and gain stage, not by a UI-only flag.
@@ -145,7 +146,7 @@ int main() {
   float deEsserPeak = 0.0f;
   for (int sample = samples / 2; sample < samples; ++sample)
     deEsserPeak = std::max(deEsserPeak, std::abs(sibilant.getSample(0, sample)));
-  if (!(deEsserPeak < 0.75f)) return 10;
+  if (!(deEsserPeak < 0.75f)) return fail(10);
 
   // Dynamic EQ: only the selected band is reduced, with finite output and a
   // bounded maximum reduction. This exercises the real detector/filter path.
@@ -177,9 +178,9 @@ int main() {
     const auto lowOnly = static_cast<float>(0.20 * std::sin(2.0 * juce::MathConstants<double>::pi * 180.0 * sample / sampleRate));
     lowFrequencyDifference += std::abs(dynamicTone.getSample(0, sample) - lowOnly);
     if (!std::isfinite(dynamicTone.getSample(0, sample)) ||
-        !near(dynamicTone.getSample(0, sample), dynamicTone.getSample(1, sample), 0.0001f)) return 24;
+        !near(dynamicTone.getSample(0, sample), dynamicTone.getSample(1, sample), 0.0001f)) return fail(24);
   }
-  if (!(dynamicDifference > 0.1f && lowFrequencyDifference > 0.01f)) return 25;
+  if (!(dynamicDifference > 0.1f && lowFrequencyDifference > 0.01f)) return fail(25);
 
   // Transient shaper: a stepped impulse must remain finite and respond to the
   // attack control without changing stereo linking.
@@ -198,7 +199,7 @@ int main() {
   transientEngine.setParameters(transientParameters);
   transientEngine.process(transientSignal);
   if (!std::isfinite(transientSignal.getSample(0, 0)) ||
-      !near(transientSignal.getSample(0, 0), transientSignal.getSample(1, 0), 0.0001f)) return 27;
+      !near(transientSignal.getSample(0, 0), transientSignal.getSample(1, 0), 0.0001f)) return fail(27);
 
   // Invalid dynamic-EQ parameters are sanitized without NaN propagation.
   auto invalidDynamic = dynamicEngine.parameters();
@@ -208,7 +209,7 @@ int main() {
   dynamicEngine.setParameters(invalidDynamic);
   const auto sanitizedDynamic = dynamicEngine.parameters().dynamicEq;
   if (!std::isfinite(sanitizedDynamic.frequencyHz) || sanitizedDynamic.q < 0.2f ||
-      sanitizedDynamic.maxReductionDb > 24.0f) return 26;
+      sanitizedDynamic.maxReductionDb > 24.0f) return fail(26);
 
   // Advanced delay modes must remain finite and produce a delayed tail. The
   // impulse makes this deterministic and avoids relying on subjective audio.
@@ -231,9 +232,9 @@ int main() {
     float tail = 0.0f;
     for (int sample = 1; sample < samples; ++sample) {
       tail = std::max(tail, std::abs(impulse.getSample(0, sample)) + std::abs(impulse.getSample(1, sample)));
-      if (!std::isfinite(impulse.getSample(0, sample)) || !std::isfinite(impulse.getSample(1, sample))) return 11;
+      if (!std::isfinite(impulse.getSample(0, sample)) || !std::isfinite(impulse.getSample(1, sample))) return fail(11);
     }
-    if (!(tail > 0.001f)) return 12;
+    if (!(tail > 0.001f)) return fail(12);
   }
 
   // Reverb presets and modulation modes are real DSP paths, not metadata-only
@@ -261,7 +262,7 @@ int main() {
       float effectDifference = 0.0f;
       for (int channel = 0; channel < 2; ++channel)
         for (int sample = 0; sample < samples; ++sample)
-          if (!std::isfinite(tone.getSample(channel, sample))) return 13;
+          if (!std::isfinite(tone.getSample(channel, sample))) return fail(13);
 
       // Reverb is an auxiliary effect in the engine. Verify the configured
       // reverb modes are audible when the auxiliary send is enabled, rather
@@ -279,7 +280,7 @@ int main() {
       effectsEngine.process(reverbImpulse);
       for (int sample = 0; sample < samples; ++sample)
         effectDifference += std::abs(reverbImpulse.getSample(0, sample));
-      if (!(effectDifference > 0.001f) || !std::isfinite(effectDifference)) return 20;
+      if (!(effectDifference > 0.001f) || !std::isfinite(effectDifference)) return fail(20);
     }
   }
 
@@ -308,9 +309,9 @@ int main() {
       difference += std::abs(modulated.getSample(0, sample) -
                              static_cast<float>(0.2 * std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * sample / sampleRate)));
       if (!std::isfinite(modulated.getSample(0, sample)) ||
-          !std::isfinite(modulated.getSample(1, sample))) return 21;
+          !std::isfinite(modulated.getSample(1, sample))) return fail(21);
     }
-    if (!(difference > 0.001f)) return 22;
+    if (!(difference > 0.001f)) return fail(22);
   }
 
   // The final safety boundary must remain effective even when output gain,
@@ -332,7 +333,7 @@ int main() {
   for (int channel = 0; channel < 2; ++channel)
     for (int sample = 0; sample < samples; ++sample)
       if (!std::isfinite(safetyBuffer.getSample(channel, sample)) ||
-          std::abs(safetyBuffer.getSample(channel, sample)) > ceiling + 0.0001f) return 23;
+          std::abs(safetyBuffer.getSample(channel, sample)) > ceiling + 0.0001f) return fail(23);
 
   // Analyzer contract: all values below come from the processed signal, not
   // UI animation. Verify waveform, vectorscope, M/S energy and the rolling
@@ -353,15 +354,15 @@ int main() {
     analyzerEngine.process(analyzerBuffer);
   }
   for (const auto value : analyzerEngine.waveform())
-    if (!std::isfinite(value) || value < 0.0f) return 14;
+    if (!std::isfinite(value) || value < 0.0f) return fail(14);
   bool waveformHasSignal = false;
   for (const auto value : analyzerEngine.waveform()) waveformHasSignal = waveformHasSignal || value > 0.01f;
-  if (!waveformHasSignal) return 15;
+  if (!waveformHasSignal) return fail(15);
   for (const auto& point : analyzerEngine.vectorscope())
-    if (!std::isfinite(point[0]) || !std::isfinite(point[1])) return 16;
-  if (!(analyzerEngine.midRms() > 0.0f && analyzerEngine.sideRms() > 0.0f)) return 17;
-  if (!(std::isfinite(analyzerEngine.shortTermLufs()) && analyzerEngine.shortTermLufs() > -120.0f)) return 18;
-  if (!(std::isfinite(analyzerEngine.loudnessRange()) && analyzerEngine.loudnessRange() >= 0.0f)) return 19;
+    if (!std::isfinite(point[0]) || !std::isfinite(point[1])) return fail(16);
+  if (!(analyzerEngine.midRms() > 0.0f && analyzerEngine.sideRms() > 0.0f)) return fail(17);
+  if (!(std::isfinite(analyzerEngine.shortTermLufs()) && analyzerEngine.shortTermLufs() > -120.0f)) return fail(18);
+  if (!(std::isfinite(analyzerEngine.loudnessRange()) && analyzerEngine.loudnessRange() >= 0.0f)) return fail(19);
 
   std::cout << "MixerEngine dynamics tests passed; peak=" << peak
             << ", multibandDifference=" << multibandDifference
