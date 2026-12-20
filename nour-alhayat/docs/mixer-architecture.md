@@ -2,7 +2,7 @@
 
 ## Current verified stack
 
-- `@rntp/player`: application playback, queue, background session and transport controls.
+- `@nour/rntp-player`: application playback, queue, background session and transport controls.
 - `react-native-audio-effects`: native file-based A/B deck processing and playback.
 - `react-native-audio-api`: microphone graph, filters, analyser and recorder.
 - `rns-audiomix`: offline export of two local audio files.
@@ -10,7 +10,7 @@
 
 ## Signal paths
 
-The application playback path remains owned by `@rntp/player`; it is not duplicated.
+The application playback path remains owned by `@nour/rntp-player`; it is not duplicated.
 The A/B remix path is `AudioEngine.loadFile -> per-deck effects -> equal-power crossfader -> output`.
 The live input path is `AudioRecorder -> gain/pan -> EQ -> delay/echo -> analyser -> output`.
 Offline export uses the same selected local A/B files and applies the crossfader gains.
@@ -19,7 +19,7 @@ Offline export uses the same selected local A/B files and applies the crossfader
 
 The installed native packages expose file/deck effects and a microphone WebAudio-style
 graph, but do not expose a cross-platform insert bus around an already-playing
-`@rntp/player` stream. The mixer therefore controls the real A/B deck path and the
+`@nour/rntp-player` stream. The mixer therefore controls the real A/B deck path and the
 real microphone graph today; it does not claim to post-process the global Bible or
 Agpeya player stream. That integration requires a native audio sink/source adapter,
 not a UI-only change.

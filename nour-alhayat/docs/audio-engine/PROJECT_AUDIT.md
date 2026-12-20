@@ -23,7 +23,7 @@ called production-ready.
 - Package manager: npm (`package-lock.json` is present).
 - UI: React 19.3.0, React Native 0.88.2, Expo `~58.1.4`, Expo Router `~58.1.1`.
 - TypeScript: `~6.0.3`, path alias `@/*`.
-- Playback owner: `@rntp/player` for the application media session.
+- Playback owner: `@nour/rntp-player` for the application media session.
 - Existing native audio packages: `react-native-audio-api`,
   `react-native-audio-effects`, and `rns-audiomix`.
 - Native extension: React Native New Architecture C++ TurboModule spec in

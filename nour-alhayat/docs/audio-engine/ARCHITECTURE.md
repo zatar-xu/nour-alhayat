@@ -2,7 +2,7 @@
 
 ## Decision
 
-Use a shared C++ DSP core with a React Native Turbo Native Module bridge. Keep `@rntp/player` as the default playback/background session. Enable a separate native PCM path only for Mixer Mode, where the source decoder feeds the DSP graph and native output. Do not claim that RNTP's encoded URL output can be processed by JUCE without a PCM tap or decoder.
+Use a shared C++ DSP core with a React Native Turbo Native Module bridge. Keep `@nour/rntp-player` as the default playback/background session. Enable a separate native PCM path only for Mixer Mode, where the source decoder feeds the DSP graph and native output. Do not claim that RNTP's encoded URL output can be processed by JUCE without a PCM tap or decoder.
 
 ## Target graph
 

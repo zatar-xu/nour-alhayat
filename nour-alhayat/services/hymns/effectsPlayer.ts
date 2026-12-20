@@ -1,4 +1,4 @@
-import TrackPlayer from '@rntp/player';
+import TrackPlayer from '@nour/rntp-player';
 
 // Hymn transport is intentionally independent from optional DSP initialization.
 // The mixer owns native effects; normal hymn playback always has a stable fallback.
@@ -39,4 +39,9 @@ export function setHymnEffectsState(patch: Partial<HymnEffectsState>): HymnEffec
   state = { ...state, ...patch, eq: patch.eq ? [...patch.eq] as HymnEffectsState['eq'] : state.eq };
   TrackPlayer.setVolume(state.volume);
   return getHymnEffectsState();
+}
+
+/** Android native fork entry point: Media3 applies pitch independently from speed. */
+export function setHymnPitch(multiplier: number): void {
+  TrackPlayer.setPlaybackPitch(Math.max(0.5, Math.min(2, Number.isFinite(multiplier) ? multiplier : 1)));
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, View } from 'react-native';
-import TrackPlayer, { Event, RepeatMode } from '@rntp/player';
+import TrackPlayer, { Event, RepeatMode } from '@nour/rntp-player';
 import { AppText } from '@/components/ui/AppText';
 import { IconButton } from '@/components/ui/IconButton';
 import { useTheme } from '@/providers/ThemeProvider';

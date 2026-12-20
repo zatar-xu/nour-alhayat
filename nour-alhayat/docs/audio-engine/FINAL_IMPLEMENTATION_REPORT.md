@@ -34,7 +34,7 @@ These checks do not substitute for a platform compile or a device test.
 - TurboModule declarations and implementations are aligned for the new DSP, analyzer, metering, routing, rendering, and realtime-file APIs.
 - Android CMake/ABI/runtime validation scripts and workflow are present.
 - iOS reproducible prebuild Config Plugin and Objective-C++ provider source are present; this is source wiring, not a completed Xcode/device validation.
-- The normal application playback owner remains `@rntp/player`; JUCE realtime currently processes cached local files rather than decoded PCM from every TrackPlayer/Bible/Agpeya stream.
+- The normal application playback owner remains `@nour/rntp-player`; JUCE realtime currently processes cached local files rather than decoded PCM from every TrackPlayer/Bible/Agpeya stream.
 - Unified hymn cache manifest, deduplicated downloads, lyrics timeouts, playback-position sharing between audio/video/image modes, and position persistence are present.
 - Versioned preset/scene validation, import/export, restoration, routing-cycle validation, and persisted editable master automation are present.
 - Mixer UI includes native metrics, analyzer output, routing controls, responsive layout/accessibility improvements, gate/expander controls, and an editable automation panel.

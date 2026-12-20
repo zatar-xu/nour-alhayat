@@ -1,0 +1,1 @@
+{"version":3,"file":"backgroundEvents.d.ts","sourceRoot":"","sources":["../../../src/backgroundEvents.ts"],"names":[],"mappings":"AAAA;;;GAGG;AAEH,OAAO,EAAS,KAAK,eAAe,EAAE,MAAM,UAAU,CAAC;AAEvD,wBAAgB,6BAA6B,CAAC,IAAI,EAAE;IAClD,KAAK,EAAE,MAAM,CAAC;IACd,OAAO,CAAC,EAAE,MAAM,CAAC,MAAM,EAAE,OAAO,CAAC,CAAC;CACnC,GAAG,eAAe,CAMlB"}

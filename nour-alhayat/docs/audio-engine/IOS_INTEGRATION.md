@@ -49,7 +49,7 @@ verification and remain intentionally deferred. In particular, the plugin does
 not add an audio session owner or fabricate device/latency evidence.
 
 The Objective-C++ provider is still the TurboModule construction point. The
-existing `@rntp/player` playback session remains the application's normal
+existing `@nour/rntp-player` playback session remains the application's normal
 background playback owner; JUCE realtime playback remains an explicit local-file
 mixer path until PCM handoff and iOS route/interruption lifecycle handling are
 validated.
