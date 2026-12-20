@@ -340,11 +340,11 @@ int main() {
   // UI animation. Verify waveform, vectorscope, M/S energy and the rolling
   // three-second loudness metrics with deterministic stereo material.
   nour::audio::MixerEngine analyzerEngine;
-  constexpr int analyzerBlock = 19200; // 400 ms at 48 kHz.
+  constexpr int analyzerBlock = 4800; // 100 ms at 48 kHz; stay within a typical realtime block.
   analyzerEngine.prepare(sampleRate, analyzerBlock, 2);
-  for (int block = 0; block < 8; ++block) {
+  for (int block = 0; block < 32; ++block) {
     juce::AudioBuffer<float> analyzerBuffer(2, analyzerBlock);
-    const auto amplitude = block < 4 ? 0.2f : 0.5f;
+    const auto amplitude = block < 16 ? 0.2f : 0.5f;
     for (int sample = 0; sample < analyzerBlock; ++sample) {
       const auto t = static_cast<double>(sample + block * analyzerBlock) / sampleRate;
       const auto leftValue = amplitude * static_cast<float>(std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * t));
