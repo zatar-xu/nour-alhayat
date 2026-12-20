@@ -387,6 +387,9 @@ export function retry() {
 export function setPlaybackSpeed(speed) {
   TrackPlayer.setPlaybackSpeed(speed);
 }
+export function setPlaybackPitch(pitch) {
+  TrackPlayer.setPlaybackPitch(pitch);
+}
 
 /** Set the player volume (0.0 to 1.0). */
 export function setVolume(volume) {

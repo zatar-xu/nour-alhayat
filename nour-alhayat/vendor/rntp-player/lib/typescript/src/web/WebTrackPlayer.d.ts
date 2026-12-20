@@ -53,6 +53,7 @@ export declare class WebTrackPlayer {
     skipToIndex(index: number): void;
     retry(): void;
     setPlaybackSpeed(speed: number): void;
+    setPlaybackPitch(_pitch: number): void;
     setVolume(volume: number): void;
     setMediaItem(mediaItem: ResolvedMediaItem): void;
     setMediaItems(mediaItems: ResolvedMediaItem[], startIndex: number): void;

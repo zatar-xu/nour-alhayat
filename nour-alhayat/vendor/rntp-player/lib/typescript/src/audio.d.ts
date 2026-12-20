@@ -124,6 +124,7 @@ export declare function skipToIndex(index: number): void;
 export declare function retry(): void;
 /** Set the playback speed (1.0 = normal). */
 export declare function setPlaybackSpeed(speed: number): void;
+export declare function setPlaybackPitch(pitch: number): void;
 /** Set the player volume (0.0 to 1.0). */
 export declare function setVolume(volume: number): void;
 /**

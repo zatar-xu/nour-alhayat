@@ -200,6 +200,10 @@ class WebTrackPlayer {
     this.speed = speed;
     this.engine?.setPlaybackSpeed(speed);
   }
+  setPlaybackPitch(_pitch) {
+    // The web engine already preserves pitch while changing speed; independent
+    // pitch shifting is intentionally left to the native Media3 processor.
+  }
   setVolume(volume) {
     this.requireSetup('setVolume');
     this.volume = Math.min(1, Math.max(0, volume));

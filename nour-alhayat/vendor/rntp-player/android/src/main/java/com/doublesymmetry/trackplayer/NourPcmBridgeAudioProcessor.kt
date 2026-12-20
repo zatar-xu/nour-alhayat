@@ -1,0 +1,74 @@
+package com.doublesymmetry.trackplayer
+
+import androidx.media3.common.audio.AudioProcessor
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Real Media3 PCM boundary processor used by the local RNTP fork. */
+internal class NourPcmBridgeAudioProcessor : AudioProcessor {
+  private var format = AudioProcessor.AudioFormat.NOT_SET
+  private var output = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+  private var inputEnded = false
+  private var previousSample = 0
+
+  override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+    if (inputAudioFormat.encoding != AudioProcessor.AudioFormat.ENCODING_PCM_16BIT) {
+      format = AudioProcessor.AudioFormat.NOT_SET
+      return format
+    }
+    format = inputAudioFormat
+    return inputAudioFormat
+  }
+
+  override fun isActive(): Boolean = format != AudioProcessor.AudioFormat.NOT_SET
+
+  override fun queueInput(input: ByteBuffer) {
+    val bytes = input.remaining()
+    if (output.capacity() < bytes) {
+      output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+    }
+    output.clear()
+    val pcm = input.order(ByteOrder.LITTLE_ENDIAN)
+    while (pcm.remaining() >= 2) {
+      val value = pcm.short.toInt()
+      // Bounded single-sample de-click at the actual PCM boundary.
+      val sample = if (kDeClick && kotlin.math.abs(value - previousSample) > kClickThreshold) {
+        (value + previousSample) / 2
+      } else {
+        value
+      }
+      output.putShort(sample.toShort())
+      previousSample = sample
+    }
+    output.flip()
+  }
+
+  override fun queueEndOfStream() {
+    inputEnded = true
+  }
+
+  override fun getOutput(): ByteBuffer {
+    val result = output
+    output = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+    return result
+  }
+
+  override fun isEnded(): Boolean = inputEnded && !output.hasRemaining()
+
+  override fun flush() {
+    output.clear()
+    output.limit(0)
+    inputEnded = false
+    previousSample = 0
+  }
+
+  override fun reset() {
+    flush()
+    format = AudioProcessor.AudioFormat.NOT_SET
+  }
+
+  private companion object {
+    const val kDeClick = true
+    const val kClickThreshold = 30_000
+  }
+}

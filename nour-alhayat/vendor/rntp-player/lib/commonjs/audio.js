@@ -48,6 +48,7 @@ exports.setBrowseTree = setBrowseTree;
 exports.setCommands = setCommands;
 exports.setMediaItem = setMediaItem;
 exports.setMediaItems = setMediaItems;
+exports.setPlaybackPitch = setPlaybackPitch;
 exports.setPlaybackSpeed = setPlaybackSpeed;
 exports.setRepeatMode = setRepeatMode;
 exports.setShuffleEnabled = setShuffleEnabled;
@@ -446,6 +447,9 @@ function retry() {
 /** Set the playback speed (1.0 = normal). */
 function setPlaybackSpeed(speed) {
   _trackPlayerModule.TrackPlayer.setPlaybackSpeed(speed);
+}
+function setPlaybackPitch(pitch) {
+  _trackPlayerModule.TrackPlayer.setPlaybackPitch(pitch);
 }
 
 /** Set the player volume (0.0 to 1.0). */

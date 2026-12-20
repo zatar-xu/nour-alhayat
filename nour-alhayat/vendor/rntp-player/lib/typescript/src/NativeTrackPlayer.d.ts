@@ -23,6 +23,7 @@ export interface Spec extends TurboModule {
     retry(): void;
     clearCache(): void;
     setPlaybackSpeed(speed: number): void;
+    setPlaybackPitch(pitch: number): void;
     setVolume(volume: number): void;
     setMediaItem(mediaItem: UnsafeObject): void;
     setMediaItems(mediaItems: ReadonlyArray<UnsafeObject>, startIndex: number): void;
