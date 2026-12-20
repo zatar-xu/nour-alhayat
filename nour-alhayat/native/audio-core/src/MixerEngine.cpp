@@ -43,6 +43,7 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   truePeakOversampler_.initProcessing(static_cast<size_t>(std::max(1, maximumBlockSize)));
   truePeakOversampler_.reset();
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
+  subgroupBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
   loudnessBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
   for (auto& band : multibandBuffers_)
     band.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
@@ -113,6 +114,8 @@ void MixerEngine::reset() noexcept {
   agcGain_ = 1.0f;
   automationSamplePosition_ = 0.0;
   auxBuffer_.clear();
+  subgroupBuffer_.clear();
+  sidechainGain_ = 1.0f;
   loudnessBuffer_.clear();
   loudnessHighPass_.reset();
   loudnessShelf_.reset();
@@ -181,6 +184,17 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.fxSendDb = clampFinite(parameters_.fxSendDb, -60.0f, 12.0f, -60.0f);
   parameters_.fxReturnDb = clampFinite(parameters_.fxReturnDb, -60.0f, 12.0f, 0.0f);
   parameters_.parallelMix = clampFinite(parameters_.parallelMix, 0.0f, 1.0f, 0.0f);
+  parameters_.sidechain.thresholdDb = clampFinite(parameters_.sidechain.thresholdDb, -80.0f, 0.0f, -24.0f);
+  parameters_.sidechain.ratio = clampFinite(parameters_.sidechain.ratio, 1.0f, 20.0f, 4.0f);
+  parameters_.sidechain.attackMs = clampFinite(parameters_.sidechain.attackMs, 0.1f, 500.0f, 5.0f);
+  parameters_.sidechain.releaseMs = clampFinite(parameters_.sidechain.releaseMs, 1.0f, 2000.0f, 120.0f);
+  parameters_.sidechain.rangeDb = clampFinite(parameters_.sidechain.rangeDb, -80.0f, 0.0f, -24.0f);
+  for (auto& route : parameters_.routingRoutes) {
+    route.from = std::clamp(route.from, 0, 3);
+    route.to = std::clamp(route.to, 0, 3);
+    route.gain = clampFinite(route.gain, 0.0f, 4.0f, 1.0f);
+    if (route.from == route.to) route.enabled = false;
+  }
   parameters_.noiseGate.thresholdDb = clampFinite(parameters_.noiseGate.thresholdDb, -100.0f, 0.0f, -60.0f);
   parameters_.noiseGate.attackMs = clampFinite(parameters_.noiseGate.attackMs, 0.01f, 2000.0f, 1.0f);
   parameters_.noiseGate.holdMs = clampFinite(parameters_.noiseGate.holdMs, 0.0f, 5000.0f, 0.0f);
@@ -424,10 +438,31 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   for (int channel = 0; channel < auxChannels; ++channel)
     auxBuffer_.copyFrom(channel, 0, buffer, channel, 0, buffer.getNumSamples());
   auxBuffer_.applyGain(juce::Decibels::decibelsToGain(parameters_.fxSendDb));
+  subgroupBuffer_.copyFrom(0, 0, buffer, 0, 0, buffer.getNumSamples());
+  if (numChannels > 1) subgroupBuffer_.copyFrom(1, 0, buffer, 1, 0, buffer.getNumSamples());
   for (std::size_t i = 0; i < filters_.size(); ++i) {
     if (parameters_.eq[i].enabled) filters_[i].process(context);
   }
   compressor_.process(context);
+  if (parameters_.sidechain.enabled) {
+    const auto attack = std::exp(-1.0f / (parameters_.sidechain.attackMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto release = std::exp(-1.0f / (parameters_.sidechain.releaseMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto threshold = parameters_.sidechain.thresholdDb;
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      float detector = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel)
+        detector = std::max(detector, std::abs(auxBuffer_.getSample(channel, sample)));
+      const auto levelDb = juce::Decibels::gainToDecibels(std::max(detector, 1.0e-8f));
+      const auto over = std::max(0.0f, levelDb - threshold);
+      const auto reductionDb = std::clamp(over * (1.0f - 1.0f / parameters_.sidechain.ratio),
+                                          0.0f, -parameters_.sidechain.rangeDb);
+      const auto target = juce::Decibels::decibelsToGain(-reductionDb);
+      const auto coefficient = target < sidechainGain_ ? attack : release;
+      sidechainGain_ = coefficient * sidechainGain_ + (1.0f - coefficient) * target;
+      for (int channel = 0; channel < numChannels; ++channel)
+        buffer.setSample(channel, sample, buffer.getSample(channel, sample) * sidechainGain_);
+    }
+  }
   if (parameters_.multibandCompressor.enabled) {
     const auto samples = buffer.getNumSamples();
     for (int sample = 0; sample < samples; ++sample) {
@@ -636,6 +671,32 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
         buffer.setSample(channel, sample, dry * (1.0f - parallel) + (dry + wet) * parallel);
       }
     }
+  }
+
+  // Evaluate the native route graph after inserts. Disabled routes fall back
+  // to the legacy input→master path for backwards-compatible presets.
+  bool hasGraphRoute = false;
+  float inputToMaster = 1.0f;
+  float subgroupToMaster = 0.0f;
+  float fxToMaster = 0.0f;
+  for (const auto& route : parameters_.routingRoutes) {
+    if (!route.enabled) continue;
+    hasGraphRoute = true;
+    if (route.from == 0 && route.to == 3) inputToMaster += route.gain - 1.0f;
+    if (route.from == 1 && route.to == 3) subgroupToMaster += route.gain;
+    if (route.from == 2 && route.to == 3) fxToMaster += route.gain;
+  }
+  if (hasGraphRoute) {
+    const auto subgroup = juce::Decibels::decibelsToGain(parameters_.subgroupGainDb) * subgroupToMaster;
+    const auto input = std::max(0.0f, inputToMaster);
+    const auto fx = juce::Decibels::decibelsToGain(parameters_.fxReturnDb) * fxToMaster;
+    for (int channel = 0; channel < numChannels; ++channel)
+      for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+        const auto dry = buffer.getSample(channel, sample);
+        const auto subgroupSignal = subgroupBuffer_.getSample(channel, sample) * subgroup;
+        const auto fxSignal = auxBuffer_.getSample(channel, sample) * fx;
+        buffer.setSample(channel, sample, dry * input + subgroupSignal + fxSignal);
+      }
   }
 
   if (parameters_.delayMix > 0.0f && parameters_.delayTimeMs > 0.0f) {

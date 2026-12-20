@@ -40,6 +40,8 @@ export class ProfessionalMixerSession {
   setMastering(ceilingDb: number, releaseMs: number, bypass: boolean): void { this.native.setCoreParameters(this.id, 0, 0, 0, ceilingDb, releaseMs, bypass); }
   setHumRemoval(enabled: boolean, frequencyHz = 50, q = 8): void { this.native.setHumRemoval(this.id, enabled, frequencyHz, q); }
   setRoutingAdvanced(subgroupGainDb: number, fxSendDb: number, fxReturnDb: number, parallelMix: number): void { this.native.setRoutingAdvanced(this.id, subgroupGainDb, fxSendDb, fxReturnDb, parallelMix); }
+  setSidechain(config: {enabled: boolean; thresholdDb: number; ratio: number; attackMs: number; releaseMs: number; rangeDb: number}): void { this.native.setSidechain(this.id, config.enabled, config.thresholdDb, config.ratio, config.attackMs, config.releaseMs, config.rangeDb); }
+  setRoutingGraph(routes: string): void { this.native.setRoutingGraph(this.id, routes); }
   setAutomationLane(parameter: string, points: Array<{timeMs: number; value: number}>, enabled: boolean, loopMs = 0): void { this.native.setAutomationLane(this.id, parameter, points.map((point) => `${point.timeMs}:${point.value}`).join(';'), enabled, loopMs); }
   setVoiceProcessing(config: {enabled: boolean; formantShiftSemitones: number; presence: number; deReverb: boolean; deReverbAmount: number}): void { this.native.setVoiceProcessing(this.id, config.enabled, config.formantShiftSemitones, config.presence, config.deReverb, config.deReverbAmount); }
   setEffectsRack(config: {delayMode: number; timeMs: number; feedback: number; mix: number; tapTimesMs: [number, number, number]; tapGains: [number, number, number]; reverbMode: number; modulationMode: number; modulationRateHz: number; modulationDepth: number}): void {

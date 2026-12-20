@@ -332,6 +332,48 @@ void NativeProfessionalAudio::setRoutingAdvanced(jsi::Runtime&, double sessionId
   nour::audio::pcm_bridge::setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setSidechain(jsi::Runtime&, double sessionId, bool enabled,
+                                           double thresholdDb, double ratio, double attackMs,
+                                           double releaseMs, double rangeDb) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.sidechain = {enabled, static_cast<float>(thresholdDb), static_cast<float>(ratio),
+                          static_cast<float>(attackMs), static_cast<float>(releaseMs), static_cast<float>(rangeDb)};
+  engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setRoutingGraph(jsi::Runtime&, double sessionId, std::string routes) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.routingRoutes = {};
+  std::stringstream stream(routes);
+  std::string route;
+  std::size_t index = 0;
+  while (std::getline(stream, route, ';') && index < parameters.routingRoutes.size()) {
+    std::stringstream item(route);
+    std::string from, to, gain, pre;
+    if (!std::getline(item, from, ',') || !std::getline(item, to, ',') || !std::getline(item, gain, ',')) continue;
+    auto bus = [](const std::string& value) {
+      if (value == "input") return 0; if (value == "subgroup") return 1;
+      if (value == "fx" || value == "aux") return 2; if (value == "master") return 3; return -1;
+    };
+    try {
+      const auto source = bus(from); const auto destination = bus(to);
+      const auto routeGain = std::stof(gain);
+      if (source < 0 || destination < 0 || source == destination || !std::isfinite(routeGain)) continue;
+      const auto preFader = std::getline(item, pre, ',') && pre == "1";
+      parameters.routingRoutes[index++] = {source, destination, routeGain, preFader, true};
+    } catch (...) { continue; }
+  }
+  engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setAutomationLane(jsi::Runtime&, double sessionId,
                                                  std::string parameter, std::string points,
                                                  bool enabled, double loopMs) {

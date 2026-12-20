@@ -56,6 +56,9 @@ class NativeProfessionalAudio final
   void setHumRemoval(jsi::Runtime& rt, double sessionId, bool enabled, double frequencyHz, double q);
   void setRoutingAdvanced(jsi::Runtime& rt, double sessionId, double subgroupGainDb,
                           double fxSendDb, double fxReturnDb, double parallelMix);
+  void setSidechain(jsi::Runtime& rt, double sessionId, bool enabled, double thresholdDb,
+                    double ratio, double attackMs, double releaseMs, double rangeDb);
+  void setRoutingGraph(jsi::Runtime& rt, double sessionId, std::string routes);
   void setAutomationLane(jsi::Runtime& rt, double sessionId, std::string parameter,
                          std::string points, bool enabled, double loopMs);
   void setVoiceProcessing(jsi::Runtime& rt, double sessionId, bool enabled,

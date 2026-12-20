@@ -121,6 +121,23 @@ struct VoiceProcessingParameters {
   float deReverbAmount = 0.0f;
 };
 
+struct SidechainParameters {
+  bool enabled = false;
+  float thresholdDb = -24.0f;
+  float ratio = 4.0f;
+  float attackMs = 5.0f;
+  float releaseMs = 120.0f;
+  float rangeDb = -24.0f;
+};
+
+struct RoutingRouteParameters {
+  int from = 0; // 0=input, 1=subgroup, 2=fx, 3=master
+  int to = 3;
+  float gain = 1.0f;
+  bool preFader = false;
+  bool enabled = false;
+};
+
 struct AutomationPoint {
   float timeMs = 0.0f;
   float value = 1.0f;
@@ -181,6 +198,8 @@ struct MixerParameters {
   RestorationParameters restoration{};
   AdvancedProcessingParameters advanced{};
   VoiceProcessingParameters voice{};
+  SidechainParameters sidechain{};
+  std::array<RoutingRouteParameters, 16> routingRoutes{};
   MasterAutomation masterAutomation{};
   MasterAutomation panAutomation{};
   MasterAutomation outputGainAutomation{};
@@ -238,6 +257,7 @@ class MixerEngine final {
   juce::dsp::Compressor<float> compressor_;
   float dynamicsEnvelope_ = 0.0f;
   float gateGain_ = 1.0f;
+  float sidechainGain_ = 1.0f;
   int gateHoldSamples_ = 0;
   std::array<std::array<Filter, 2>, 4> multibandFilters_{};
   std::array<juce::dsp::Compressor<float>, 3> multibandCompressors_{};
@@ -269,6 +289,7 @@ class MixerEngine final {
   juce::dsp::Reverb reverb_;
   juce::dsp::Chorus<float> chorus_;
   juce::AudioBuffer<float> auxBuffer_;
+  juce::AudioBuffer<float> subgroupBuffer_;
   float lastPeak_ = 0.0f;
   float lastRms_ = 0.0f;
   juce::dsp::FFT fft_{11};

@@ -39,6 +39,8 @@ export interface Spec extends TurboModule {
   readonly setMasterAutomation: (sessionId: number, points: string, enabled: boolean, loopMs: number) => void;
   readonly setHumRemoval: (sessionId: number, enabled: boolean, frequencyHz: number, q: number) => void;
   readonly setRoutingAdvanced: (sessionId: number, subgroupGainDb: number, fxSendDb: number, fxReturnDb: number, parallelMix: number) => void;
+  readonly setSidechain: (sessionId: number, enabled: boolean, thresholdDb: number, ratio: number, attackMs: number, releaseMs: number, rangeDb: number) => void;
+  readonly setRoutingGraph: (sessionId: number, routes: string) => void;
   readonly setAutomationLane: (sessionId: number, parameter: string, points: string, enabled: boolean, loopMs: number) => void;
   readonly setVoiceProcessing: (sessionId: number, enabled: boolean, formantShiftSemitones: number, presence: number, deReverb: boolean, deReverbAmount: number) => void;
   readonly setDelay: (
