@@ -24,6 +24,8 @@ void PhaseVocoderProcessor::reset() noexcept {
   for (auto& channel : normalizer_) channel.fill(0.0f);
   for (auto& channel : previousPhase_) channel.fill(0.0f);
   for (auto& channel : synthesisPhase_) channel.fill(0.0f);
+  for (auto& channel : reverbPower_) channel.fill(0.0f);
+  for (auto& channel : noisePower_) channel.fill(0.0f);
   fftData_.fill(0.0f);
   inputWrite_ = 0;
   samplesSinceFrame_ = 0;
@@ -38,7 +40,8 @@ float PhaseVocoderProcessor::wrapPhase(float phase) const noexcept {
   return phase;
 }
 
-void PhaseVocoderProcessor::processFrame(int channel, float spectralRatio,
+void PhaseVocoderProcessor::processFrame(int channel, float spectralRatio, float dereverbAmount,
+                                         float denoiseAmount,
                                          std::array<float, kSize * 2>& fftData) noexcept {
   const auto frameStart = nextFrameStart_;
   for (int n = 0; n < kSize; ++n) {
@@ -64,6 +67,19 @@ void PhaseVocoderProcessor::processFrame(int channel, float spectralRatio,
     const auto a = sourceComplex(sourceBin);
     const auto b = sourceComplex(nextBin);
     const auto magnitude = std::abs(a) + (std::abs(b) - std::abs(a)) * fraction;
+    auto& reverb = reverbPower_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(bin)];
+    auto& noise = noisePower_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(bin)];
+    const auto power = magnitude * magnitude;
+    // Wiener-style spectral suppression: slow PSD tracking models the late
+    // reverberant/noise floor, while the fast component preserves transients.
+    reverb = std::max(power * 0.08f, 0.985f * reverb + 0.015f * power);
+    noise = std::min(power, 0.995f * noise + 0.005f * power);
+    const auto dereverbGain = dereverbAmount > 0.0f
+        ? std::clamp((power - dereverbAmount * reverb) / std::max(power, 1.0e-9f), 0.08f, 1.0f)
+        : 1.0f;
+    const auto denoiseGain = denoiseAmount > 0.0f
+        ? std::clamp((power - denoiseAmount * noise) / std::max(power, 1.0e-9f), 0.12f, 1.0f)
+        : 1.0f;
     const auto phase = std::arg(a) + wrapPhase(std::arg(b) - std::arg(a)) * fraction;
     const auto previous = previousPhase_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(bin)];
     const auto expected = kTwoPi * static_cast<float>(bin * kHop) / static_cast<float>(kSize);
@@ -71,7 +87,7 @@ void PhaseVocoderProcessor::processFrame(int channel, float spectralRatio,
     auto& synth = synthesisPhase_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(bin)];
     synth += expected + delta;
     previousPhase_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(bin)] = phase;
-    const auto value = std::polar(magnitude, synth);
+    const auto value = std::polar(magnitude * std::sqrt(dereverbGain * denoiseGain), synth);
     if (bin == 0) output[0] = value.real();
     else if (bin == kSize / 2) output[1] = value.real();
     else {
@@ -92,7 +108,8 @@ void PhaseVocoderProcessor::processFrame(int channel, float spectralRatio,
   }
 }
 
-void PhaseVocoderProcessor::process(juce::AudioBuffer<float>& buffer, float spectralRatio) noexcept {
+void PhaseVocoderProcessor::process(juce::AudioBuffer<float>& buffer, float spectralRatio,
+                                    float dereverbAmount, float denoiseAmount) noexcept {
   const auto samples = buffer.getNumSamples();
   for (int sample = 0; sample < samples; ++sample) {
     for (int channel = 0; channel < channels_; ++channel)
@@ -101,7 +118,8 @@ void PhaseVocoderProcessor::process(juce::AudioBuffer<float>& buffer, float spec
     inputWrite_ = (inputWrite_ + 1) % kSize;
     ++samplesSinceFrame_;
     if (inputAbsolute_ >= kSize && samplesSinceFrame_ >= kHop) {
-      for (int channel = 0; channel < channels_; ++channel) processFrame(channel, spectralRatio, fftData_);
+      for (int channel = 0; channel < channels_; ++channel)
+        processFrame(channel, spectralRatio, dereverbAmount, denoiseAmount, fftData_);
       nextFrameStart_ += kHop;
       samplesSinceFrame_ = 0;
     }

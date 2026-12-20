@@ -16,7 +16,8 @@ class PhaseVocoderProcessor final {
  public:
   void prepare(double sampleRate, int channels) noexcept;
   void reset() noexcept;
-  void process(juce::AudioBuffer<float>& buffer, float spectralRatio) noexcept;
+  void process(juce::AudioBuffer<float>& buffer, float spectralRatio,
+               float dereverbAmount = 0.0f, float denoiseAmount = 0.0f) noexcept;
 
  private:
   static constexpr int kOrder = 11;
@@ -25,7 +26,8 @@ class PhaseVocoderProcessor final {
   static constexpr int kRing = kSize * 8;
 
   float wrapPhase(float phase) const noexcept;
-  void processFrame(int channel, float spectralRatio, std::array<float, kSize * 2>& fftData) noexcept;
+  void processFrame(int channel, float spectralRatio, float dereverbAmount,
+                    float denoiseAmount, std::array<float, kSize * 2>& fftData) noexcept;
 
   juce::dsp::FFT fft_{kOrder};
   juce::dsp::WindowingFunction<float> window_{kSize, juce::dsp::WindowingFunction<float>::hann};
@@ -36,6 +38,8 @@ class PhaseVocoderProcessor final {
   std::array<std::array<float, kRing>, 2> normalizer_{};
   std::array<std::array<float, kSize * 2>, 2> previousPhase_{};
   std::array<std::array<float, kSize * 2>, 2> synthesisPhase_{};
+  std::array<std::array<float, kSize / 2 + 1>, 2> reverbPower_{};
+  std::array<std::array<float, kSize / 2 + 1>, 2> noisePower_{};
   std::array<float, kSize * 2> fftData_{};
   std::array<float, kSize> windowValues_{};
   int inputWrite_ = 0;

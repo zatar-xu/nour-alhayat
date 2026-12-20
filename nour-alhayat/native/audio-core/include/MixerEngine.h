@@ -245,6 +245,7 @@ class MixerEngine final {
   float deEsserEnvelope_ = 0.0f;
   std::array<Filter, 2> dynamicEqFilter_{};
   std::array<Filter, 2> humFilter_{};
+  std::array<std::array<Filter, 3>, 2> humHarmonicFilters_{};
   std::array<Filter, 3> voiceFilters_{};
   PhaseVocoderProcessor phaseVocoder_{};
   juce::dsp::Oversampling<float> truePeakOversampler_{

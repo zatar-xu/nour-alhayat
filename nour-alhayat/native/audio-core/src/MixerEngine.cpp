@@ -52,6 +52,8 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   for (auto& filter : deEsserFilter_) filter.prepare(spec);
   for (auto& filter : dynamicEqFilter_) filter.prepare(spec);
   for (auto& filter : humFilter_) filter.prepare(spec);
+  for (auto& channelFilters : humHarmonicFilters_)
+    for (auto& filter : channelFilters) filter.prepare(spec);
   for (auto& filter : voiceFilters_) filter.prepare(spec);
   loudnessHighPass_.prepare(spec);
   loudnessShelf_.prepare(spec);
@@ -99,6 +101,8 @@ void MixerEngine::reset() noexcept {
   deEsserEnvelope_ = 0.0f;
   for (auto& filter : dynamicEqFilter_) filter.reset();
   for (auto& filter : humFilter_) filter.reset();
+  for (auto& channelFilters : humHarmonicFilters_)
+    for (auto& filter : channelFilters) filter.reset();
   for (auto& filter : voiceFilters_) filter.reset();
   dereverbEnvelope_ = 0.0f;
   dynamicEqEnvelope_ = 0.0f;
@@ -284,6 +288,11 @@ void MixerEngine::updateDynamicsFilters() {
         sampleRate_, parameters_.dynamicEq.frequencyHz, parameters_.dynamicEq.q);
     humFilter_[channel].coefficients = Coefficients::makeNotch(
         sampleRate_, parameters_.restoration.humFrequencyHz, parameters_.restoration.humQ);
+    for (int harmonic = 0; harmonic < 3; ++harmonic) {
+      const auto frequency = std::min(parameters_.restoration.humFrequencyHz * static_cast<float>(harmonic + 2), nyquist);
+      humHarmonicFilters_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(harmonic)].coefficients =
+          Coefficients::makeNotch(sampleRate_, frequency, parameters_.restoration.humQ);
+    }
   const auto formantRatio = std::pow(2.0f, parameters_.voice.formantShiftSemitones / 12.0f);
   const std::array<float, 3> formants{700.0f, 1400.0f, 2500.0f};
   for (std::size_t index = 0; index < voiceFilters_.size(); ++index) {
@@ -528,14 +537,24 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     }
   }
   if (parameters_.restoration.humRemoval) {
-    juce::dsp::ProcessContextReplacing<float> humContext(block);
-    humFilter_[0].process(humContext);
+    for (int channel = 0; channel < numChannels; ++channel) {
+      auto channelBlock = juce::dsp::AudioBlock<float>(buffer).getSingleChannelBlock(static_cast<size_t>(channel));
+      juce::dsp::ProcessContextReplacing<float> humContext(channelBlock);
+      humFilter_[static_cast<std::size_t>(channel)].process(humContext);
+      for (auto& filter : humHarmonicFilters_[static_cast<std::size_t>(channel)]) filter.process(humContext);
+    }
   }
   if (parameters_.voice.enabled) {
     juce::dsp::ProcessContextReplacing<float> voiceContext(block);
     for (auto& filter : voiceFilters_) filter.process(voiceContext);
-    if (std::abs(parameters_.voice.formantShiftSemitones) > 0.01f)
-      phaseVocoder_.process(buffer, std::pow(2.0f, parameters_.voice.formantShiftSemitones / 12.0f));
+    const auto useSpectralRestoration = parameters_.voice.deReverb || parameters_.restoration.noiseReduction;
+    if (std::abs(parameters_.voice.formantShiftSemitones) > 0.01f || useSpectralRestoration)
+      phaseVocoder_.process(buffer,
+                            std::pow(2.0f, parameters_.voice.formantShiftSemitones / 12.0f),
+                            parameters_.voice.deReverb ? parameters_.voice.deReverbAmount : 0.0f,
+                            parameters_.restoration.noiseReduction
+                                ? std::clamp(parameters_.restoration.reductionDb / 30.0f, 0.0f, 1.0f)
+                                : 0.0f);
   }
   if (parameters_.voice.deReverb && parameters_.voice.deReverbAmount > 0.0f) {
     const auto attack = std::exp(-1.0f / (0.008f * static_cast<float>(sampleRate_)));
