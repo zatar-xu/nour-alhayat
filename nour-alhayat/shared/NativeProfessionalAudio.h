@@ -9,7 +9,6 @@
 #include "../native/audio-core/include/OfflineRenderer.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_formats/juce_audio_formats.h>
-#include <juce_audio_sources/juce_audio_sources.h>
 
 namespace facebook::react {
 
