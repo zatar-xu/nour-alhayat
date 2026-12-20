@@ -53,7 +53,9 @@ jobs:
             -e 's|`/_expo/|`./_expo/|g' \
             -e 's|"/assets/|"./assets/|g' \
             -e "s|'/assets/|'./assets/|g" \
-            -e 's|url("/assets/|url("./assets/|g'
+            -e 's|url("/assets/|url("./assets/|g' \
+            -e 's|\./_expo/|/nour-alhayat/_expo/|g' \
+            -e 's|\./assets/|/nour-alhayat/assets/|g'
           # The Pages deployment is a project site. A base URL keeps the
           # relative Expo bundles valid when the browser opens /bible,
           # /agpeya, /hymns, or /mixer directly.
