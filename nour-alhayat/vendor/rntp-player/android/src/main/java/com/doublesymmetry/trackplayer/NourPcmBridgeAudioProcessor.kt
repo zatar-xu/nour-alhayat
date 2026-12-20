@@ -7,7 +7,7 @@ import java.nio.ByteOrder
 /** Real Media3 PCM boundary processor used by the local RNTP fork. */
 internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   private var format = AudioProcessor.AudioFormat.NOT_SET
-  private var output = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+  private var output = EMPTY_BUFFER
   private var inputEnded = false
   private var previousSample = 0
 
@@ -49,7 +49,7 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
 
   override fun getOutput(): ByteBuffer {
     val result = output
-    output = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+    output = EMPTY_BUFFER
     return result
   }
 
@@ -70,5 +70,6 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   private companion object {
     const val kDeClick = true
     const val kClickThreshold = 30_000
+    val EMPTY_BUFFER = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
   }
 }

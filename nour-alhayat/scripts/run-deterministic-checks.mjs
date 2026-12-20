@@ -12,6 +12,7 @@ const tests = [
   'services/mixer/presetTransfer.test.ts',
   'services/mixer/presetTransfer.validation.test.ts',
   'services/mixer/presets.validation.test.ts',
+  'services/mixer/presets.factory.test.ts',
   'services/mixer/routing.test.ts',
   'services/storage/hymnManifest.test.ts',
 ];

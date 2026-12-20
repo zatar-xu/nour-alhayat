@@ -14,7 +14,7 @@ import { exportRemix } from '@/services/hymns/remixExport';
 import { applyMixerState, getDefaultMixerState, getMixerMeter, getMixerState, startMixer, stopMixer, type MixerMeter, type MixerState } from '@/services/mixer/engine';
 import { loadPersistedMixerState, savePersistedMixerState } from '@/services/mixer/persistence';
 import { ProfessionalMixerSession } from '@/services/mixer/professionalEngine';
-import { saveMixerPreset, listMixerPresets } from '@/services/mixer/presets';
+import { ensureFactoryPresets, saveMixerPreset } from '@/services/mixer/presets';
 import { exportMixerPreset } from '@/services/mixer/presetTransfer';
 import { evaluateAutomation, loadAutomation, saveAutomation, type AutomationLane } from '@/services/mixer/automation';
 import AutomationPanel from '@/components/mixer/AutomationPanel';
@@ -127,7 +127,7 @@ export default function MixerScreen() {
       if (savedScenes) { try { setScenes(JSON.parse(savedScenes) as Record<string, { volume: number; speed: number }>); } catch {} }
     });
     void getLibrary().then((items) => setLibrary(items.filter((item) => item.type === 'audio')));
-    void listMixerPresets().then((items) => setPresetCount(items.length));
+    void ensureFactoryPresets().then((items) => setPresetCount(items.length));
     void loadAutomation().then((lanes) => {
       const master = lanes.find((lane) => lane.parameter === 'master');
       if (master) { setAutomationLane(master); setAutomationOn(Boolean(master.enabled)); }

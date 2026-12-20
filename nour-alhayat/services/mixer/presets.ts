@@ -8,6 +8,14 @@ const SCENE_KEY = '@nour/mixer-scenes-v1';
 const MAX_RECORDS = 500;
 const CHANNEL_LIMIT = 64;
 
+/** Factory starting points persisted as real mixer records on first launch. */
+export const FACTORY_PRESETS: ReadonlyArray<Pick<MixerPreset, 'id' | 'name' | 'state'>> = [
+  {id: 'factory-natural-voice', name: 'Natural Voice', state: {channelVolumes: [0.8, 0.8, 0.8, 0.8, 0.8, 0.8], channelMutes: [false, false, false, false, false, false], channelSolos: [false, false, false, false, false, false], channelPans: [0, 0, 0, 0, 0, 0], master: 0.82, echo: 0.05, delay: 0.08, bass: 0, mid: 1, treble: 1, zone1: 0.8, zone2: 0.8, micPriority: true}},
+  {id: 'factory-spoken-bible', name: 'Spoken Bible', state: {channelVolumes: [0.82, 0.82, 0.82, 0.82, 0.82, 0.82], channelMutes: [false, false, false, false, false, false], channelSolos: [false, false, false, false, false, false], channelPans: [0, 0, 0, 0, 0, 0], master: 0.85, echo: 0, delay: 0, bass: -1, mid: 3, treble: 2, zone1: 0.8, zone2: 0.8, micPriority: true}},
+  {id: 'factory-hymn-listening', name: 'Hymn Listening', state: {channelVolumes: [0.8, 0.8, 0.8, 0.8, 0.8, 0.8], channelMutes: [false, false, false, false, false, false], channelSolos: [false, false, false, false, false, false], channelPans: [0, 0, 0, 0, 0, 0], master: 0.8, echo: 0.16, delay: 0.22, bass: 2, mid: 0, treble: 2, zone1: 0.8, zone2: 0.8, micPriority: true}},
+  {id: 'factory-night-listening', name: 'Night Listening', state: {channelVolumes: [0.55, 0.55, 0.55, 0.55, 0.55, 0.55], channelMutes: [false, false, false, false, false, false], channelSolos: [false, false, false, false, false, false], channelPans: [0, 0, 0, 0, 0, 0], master: 0.55, echo: 0, delay: 0, bass: -2, mid: 1, treble: -3, zone1: 0.55, zone2: 0.55, micPriority: true}},
+];
+
 export type MixerPreset = {id: string; name: string; version: number; updatedAt: number; state: MixerState};
 export type MixerScene = MixerPreset & {category?: string};
 export type StoredMixerRecord = MixerPreset | MixerScene;
@@ -68,6 +76,17 @@ async function write<T extends StoredMixerRecord>(key: string, kind: 'preset' | 
 }
 
 export async function listMixerPresets(): Promise<MixerPreset[]> { return read<MixerPreset>(PRESET_KEY, 'preset'); }
+export function getFactoryPresets(): MixerPreset[] {
+  return FACTORY_PRESETS.map((preset) => ({...preset, version: PRESET_VERSION, updatedAt: 0, state: cloneState(preset.state)}));
+}
+export async function ensureFactoryPresets(): Promise<MixerPreset[]> {
+  const existing = await listMixerPresets();
+  const byId = new Map(existing.map((preset) => [preset.id, preset]));
+  for (const preset of getFactoryPresets()) if (!byId.has(preset.id)) byId.set(preset.id, preset);
+  const merged = [...byId.values()];
+  await write(PRESET_KEY, 'preset', merged);
+  return merged.map(cloneRecord);
+}
 export async function saveMixerPreset(name: string, state: MixerState, id = `preset-${Date.now()}`): Promise<MixerPreset> {
   const record: MixerPreset = {id, name: name.trim() || 'Custom', version: PRESET_VERSION, updatedAt: Date.now(), state: cloneState(state)};
   const validation = validateMixerRecord(record, 'preset');
