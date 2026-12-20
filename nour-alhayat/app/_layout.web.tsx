@@ -5,7 +5,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
-import { FontProvider } from '@/providers/FontProvider';
 
 export default function WebRootLayout() {
   useEffect(() => {
@@ -42,9 +41,7 @@ export default function WebRootLayout() {
       <SafeAreaProvider>
         <View style={{ flex: 1, backgroundColor: '#0f1720' }}>
           <ThemeProvider>
-            <FontProvider>
-              <Slot />
-            </FontProvider>
+            <Slot />
           </ThemeProvider>
         </View>
       </SafeAreaProvider>
