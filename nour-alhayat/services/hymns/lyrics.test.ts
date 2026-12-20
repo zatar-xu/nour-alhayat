@@ -1,5 +1,5 @@
 const assert = { equal(actual: unknown, expected: unknown): void { if (actual !== expected) throw new Error(`expected ${String(expected)}, got ${String(actual)}`); } };
-import { normalizeHymnTitle, parseLrc } from './lyrics';
+import { normalizeHymnTitle, parseLrc } from './lyricsParser';
 
 assert.equal(normalizeHymnTitle('ترنيمة [HD] (Official Lyrics)'), 'ترنيمة');
 const lines = parseLrc('[00:01.50] <00:01.50>نور <00:02.25>الحياة\n[00:03.00] آمين');
