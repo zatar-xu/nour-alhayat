@@ -141,6 +141,7 @@ void MixerEngine::reset() noexcept {
   sideRms_ = 0.0f;
   lastProcessMs_ = 0.0f;
   maxProcessMs_ = 0.0f;
+  bufferUnderruns_ = 0;
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -924,6 +925,8 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
                                             juce::Time::getHighResolutionTicksPerSecond());
   lastProcessMs_ = elapsedMs;
   maxProcessMs_ = std::max(maxProcessMs_, elapsedMs);
+  const auto budgetMs = 1000.0 * static_cast<double>(buffer.getNumSamples()) / sampleRate_;
+  if (elapsedMs > budgetMs) ++bufferUnderruns_;
 }
 
 }  // namespace nour::audio

@@ -484,6 +484,8 @@ std::string NativeProfessionalAudio::getPerformanceMetrics(jsi::Runtime&, double
   return "{\"lastProcessMs\":" + std::to_string(engine->lastProcessMs()) +
       ",\"maxProcessMs\":" + std::to_string(engine->maxProcessMs()) +
       ",\"blockBudgetMs\":" + std::to_string(blockMs) +
+      ",\"bufferUnderruns\":" + std::to_string(engine->bufferUnderruns()) +
+      ",\"estimatedMemoryBytes\":" + std::to_string(2 * 8192 * sizeof(float)) +
       ",\"realtimeSafe\":" + std::string(engine->maxProcessMs() < blockMs ? "true" : "false") + "}";
 }
 

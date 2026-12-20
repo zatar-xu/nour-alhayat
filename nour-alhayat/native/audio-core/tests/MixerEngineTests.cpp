@@ -378,6 +378,39 @@ int main() {
   if (!(std::isfinite(analyzerEngine.shortTermLufs()) && analyzerEngine.shortTermLufs() > -120.0f)) return fail(18);
   if (!(std::isfinite(analyzerEngine.loudnessRange()) && analyzerEngine.loudnessRange() >= 0.0f)) return fail(19);
 
+  // Standard fixture sweep: sine sweep, impulse, and deterministic white-noise
+  // input must remain finite through phase-vocoder/restoration processing.
+  nour::audio::MixerEngine restorationEngine;
+  restorationEngine.prepare(sampleRate, analyzerBlock, 2);
+  auto restorationParameters = restorationEngine.parameters();
+  restorationParameters.voice.enabled = true;
+  restorationParameters.voice.formantShiftSemitones = 3.0f;
+  restorationParameters.voice.deReverb = true;
+  restorationParameters.voice.deReverbAmount = 0.35f;
+  restorationParameters.restoration.noiseReduction = true;
+  restorationParameters.restoration.reductionDb = 12.0f;
+  restorationParameters.restoration.humRemoval = true;
+  restorationEngine.setParameters(restorationParameters);
+  std::uint32_t noiseState = 0x12345678u;
+  for (int block = 0; block < 12; ++block) {
+    juce::AudioBuffer<float> fixture(2, analyzerBlock);
+    for (int sample = 0; sample < analyzerBlock; ++sample) {
+      const auto absolute = block * analyzerBlock + sample;
+      const auto sweep = static_cast<float>(0.15 * std::sin(2.0 * juce::MathConstants<double>::pi * (100.0 + 7000.0 * absolute / (12.0 * analyzerBlock)) * absolute / sampleRate));
+      noiseState = noiseState * 1664525u + 1013904223u;
+      const auto noise = static_cast<float>((static_cast<double>(noiseState) / 4294967295.0 - 0.5) * 0.01);
+      const auto value = sample == 0 && block == 0 ? 1.0f : sweep + noise;
+      fixture.setSample(0, sample, value);
+      fixture.setSample(1, sample, value);
+    }
+    restorationEngine.process(fixture);
+    for (int channel = 0; channel < 2; ++channel)
+      for (int sample = 0; sample < analyzerBlock; ++sample)
+        if (!std::isfinite(fixture.getSample(channel, sample))) return fail(20);
+  }
+  if (!std::isfinite(restorationEngine.truePeakApprox()) || restorationEngine.truePeakApprox() < 0.0f) return fail(21);
+  if (restorationEngine.bufferUnderruns() > 12) return fail(22);
+
   std::cout << "MixerEngine dynamics tests passed; peak=" << peak
             << ", multibandDifference=" << multibandDifference
             << ", deEsserPeak=" << deEsserPeak << '\n';
