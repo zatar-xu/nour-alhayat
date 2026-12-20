@@ -82,9 +82,6 @@ export interface Spec extends TurboModule {
   readonly disposeSession: (sessionId: number) => void;
 }
 
-// Web/static rendering has no TurboModule registry. Native builds still resolve the
-// module through Codegen; web uses services/mixer/nativeEngine.web.ts.
-const registry = TurboModuleRegistry as unknown as { get?: <T>(name: string) => T | null; getEnforcing?: <T>(name: string) => T } | undefined;
-export default (typeof registry?.get === 'function'
-  ? registry.get<Spec>('NativeProfessionalAudio')
-  : null) as unknown as Spec;
+// Codegen requires a direct `get` call. The platform-specific nativeEngine module
+// is only loaded in native builds; the web resolver uses nativeEngine.web.ts.
+export default TurboModuleRegistry.get<Spec>('NativeProfessionalAudio');
