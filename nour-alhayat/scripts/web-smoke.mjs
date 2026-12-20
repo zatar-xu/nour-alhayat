@@ -17,3 +17,4 @@ try {
   if (consoleErrors.length || pageErrors.length) throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
   console.log(`Web smoke passed: ${target}; root text=${(await root.innerText()).trim().slice(0, 100)}`);
 } finally { await browser.close(); }
+
