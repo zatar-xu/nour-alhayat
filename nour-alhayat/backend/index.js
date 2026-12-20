@@ -7,6 +7,7 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const { resolveLastFallback } = require('./last-fallback');
+const { createSharedLyricsRequest } = require('./lyricsRuntime');
 let ytdlClient = null;
 let ytdlModulePromise = null;
 function fastYtdlUrl(input) {
@@ -32,6 +33,21 @@ const mediaCacheDir = path.join(cacheDir, 'media');
 fs.mkdirSync(metadataCacheDir, { recursive: true });
 fs.mkdirSync(mediaCacheDir, { recursive: true });
 app.use(cors({ origin: process.env.HYMNS_ALLOWED_ORIGIN || '*' }));
+
+async function cleanupDownloadTemps(maxAgeMs = 24 * 60 * 60 * 1000) {
+  const cutoff = Date.now() - maxAgeMs;
+  try {
+    const entries = await fs.promises.readdir(downloadDir, { withFileTypes: true });
+    await Promise.all(entries.filter((entry) => entry.isFile() && entry.name.startsWith('hymn-')).map(async (entry) => {
+      const file = path.join(downloadDir, entry.name);
+      try {
+        const info = await fs.promises.stat(file);
+        if (info.mtimeMs < cutoff) await fs.promises.rm(file, { force: true });
+      } catch { /* another request may have removed it */ }
+    }));
+  } catch (error) { console.warn('download temp cleanup failed:', error.message); }
+}
+void cleanupDownloadTemps();
 
 function validateRequest(req, res) {
   const url = typeof req.query.url === 'string' ? req.query.url : '';
@@ -247,25 +263,10 @@ async function getYoutubeCaptionTrack(videoId) {
   return track?.base_url ? `${track.base_url}&fmt=vtt` : null;
 }
 
-const lyricsInFlight = new Map();
-const lyricsNegativeUntil = new Map();
 const CAPTION_TIMEOUT_MS = Number(process.env.LYRICS_CAPTION_TIMEOUT_MS || 20_000);
 const WHISPER_TIMEOUT_MS = Number(process.env.LYRICS_WHISPER_TIMEOUT_MS || 120_000);
 const NEGATIVE_LYRICS_TTL_MS = 15_000;
-
-function sharedLyricsRequest(kind, videoId, resolver) {
-  const key = `${kind}:${videoId}`;
-  const blockedUntil = lyricsNegativeUntil.get(key) || 0;
-  if (blockedUntil > Date.now()) return Promise.resolve(null);
-  const existing = lyricsInFlight.get(key);
-  if (existing) return existing;
-  const request = Promise.resolve().then(resolver).then((result) => {
-    if (!result) lyricsNegativeUntil.set(key, Date.now() + NEGATIVE_LYRICS_TTL_MS);
-    return result;
-  }).finally(() => lyricsInFlight.delete(key));
-  lyricsInFlight.set(key, request);
-  return request;
-}
+const sharedLyricsRequest = createSharedLyricsRequest({ negativeTtlMs: NEGATIVE_LYRICS_TTL_MS }).request;
 
 async function fetchTimed(url, init, timeoutMs) {
   const controller = new AbortController();
@@ -362,13 +363,16 @@ app.post('/api/lyrics/ai', express.json({ limit: '32kb' }), async (req, res) => 
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
   if (!key || !title) return res.status(404).json({ error: 'AI lyrics provider is not configured' });
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: process.env.OPENAI_LYRICS_MODEL || 'gpt-4o-mini', temperature: 0, messages: [{ role: 'system', content: 'Return only lyrics text. Never invent missing lyrics; if you cannot identify the song, return NOT_FOUND.' }, { role: 'user', content: `Find the exact Arabic Christian hymn lyrics for title: ${title}. Artist: ${req.body.artist || 'unknown'}. Candidate text: ${req.body.hints || ''}` }] }) });
+    const response = await fetchTimed('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: process.env.OPENAI_LYRICS_MODEL || 'gpt-4o-mini', temperature: 0, messages: [{ role: 'system', content: 'Return only lyrics text. Never invent missing lyrics; if you cannot identify the song, return NOT_FOUND.' }, { role: 'user', content: `Find the exact Arabic Christian hymn lyrics for title: ${title}. Artist: ${req.body.artist || 'unknown'}. Candidate text: ${req.body.hints || ''}` }] }) }, Number(process.env.LYRICS_AI_TIMEOUT_MS || 15_000));
     if (!response.ok) return res.status(502).json({ error: `AI provider HTTP ${response.status}` });
     const body = await response.json();
     const text = body.choices?.[0]?.message?.content?.trim();
     if (!text || text === 'NOT_FOUND') return res.status(404).json({ error: 'AI لم يعثر على كلمات مؤكدة' });
     res.json({ source: 'ai', synced: false, wordSynced: false, instrumental: false, lines: [], plainLyrics: text });
-  } catch (error) { res.status(502).json({ error: error instanceof Error ? error.message : 'تعذر الاتصال بمصدر AI' }); }
+  } catch (error) {
+    const timedOut = error?.name === 'AbortError' || error?.code === 'ETIMEDOUT' || /timeout/i.test(error?.message || '');
+    res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'انتهت مهلة مصدر AI' : 'تعذر الاتصال بمصدر AI' });
+  }
 });
 
 app.get('/api/download', async (req, res) => {
