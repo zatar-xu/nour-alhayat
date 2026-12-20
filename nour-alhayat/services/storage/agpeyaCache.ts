@@ -43,7 +43,13 @@ function isValidHourContent(value: unknown, hourId: AgpeyaHourId): value is Agpe
 }
 
 export async function isHourCached(hourId: AgpeyaHourId): Promise<boolean> {
-  return (await loadHour(hourId)) !== null;
+  // expo-file-system legacy is intentionally unavailable on web. The web build
+  // uses its bundled Agpeya content, so a cache miss is the correct result.
+  try {
+    return (await loadHour(hourId)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 export async function listCachedHours(): Promise<AgpeyaHourId[]> {

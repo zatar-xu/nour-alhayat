@@ -15,8 +15,13 @@ export async function getLocalAgpeyaAudioPath(hourId: AgpeyaHourId): Promise<str
 }
 
 export async function isAgpeyaAudioCached(hourId: AgpeyaHourId): Promise<boolean> {
-  const info = await FileSystem.getInfoAsync(await getLocalAgpeyaAudioPath(hourId));
-  return info.exists && (info.size ?? 0) > 1024;
+  // Local audio caching is native-only; web playback uses the remote source.
+  try {
+    const info = await FileSystem.getInfoAsync(await getLocalAgpeyaAudioPath(hourId));
+    return info.exists && (info.size ?? 0) > 1024;
+  } catch {
+    return false;
+  }
 }
 
 export async function downloadAgpeyaAudio(hourId: AgpeyaHourId, onProgress?: (progress: number) => void): Promise<string> {
