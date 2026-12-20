@@ -1,6 +1,6 @@
-import { Redirect } from 'expo-router';
+// Render the same home screen directly on the web entry route. A client-side
+// redirect to the route-group path can leave Expo Router's static web root
+// empty during hydration on GitHub Pages.
+import Home from './(tabs)/index';
 
-// Use the same tab shell and home screen as the installed application.
-export default function WebIndex() {
-  return <Redirect href="/(tabs)" />;
-}
+export default Home;
