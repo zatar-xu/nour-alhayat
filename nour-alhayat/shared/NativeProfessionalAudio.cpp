@@ -190,6 +190,7 @@ std::string NativeProfessionalAudio::getMasteringMetrics(jsi::Runtime&, double s
   return "{\"rmsDb\":" + std::to_string(toDb(engine->lastRms())) +
       ",\"samplePeakDb\":" + std::to_string(toDb(engine->lastPeak())) +
       ",\"momentaryLufs\":" + std::to_string(engine->momentaryLufs()) +
+      ",\"integratedLufs\":" + std::to_string(engine->integratedLufs()) +
       ",\"clipping\":" + std::string(engine->clipping() ? "true" : "false") +
       ",\"stereoCorrelation\":" + std::to_string(engine->stereoCorrelation()) + "}";
 }

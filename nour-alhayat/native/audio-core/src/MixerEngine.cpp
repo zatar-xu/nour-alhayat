@@ -69,6 +69,11 @@ void MixerEngine::reset() noexcept {
   stereoCorrelation_ = 1.0f;
   clipping_ = false;
   momentaryLufs_ = -120.0f;
+  integratedLufs_ = -120.0f;
+  loudnessBlockEnergy_ = 0.0;
+  loudnessBlockSamples_ = 0;
+  loudnessBlockCount_ = 0;
+  loudnessBlocks_.fill(0.0f);
   std::fill(spectrogram_.begin(), spectrogram_.end(), 0.0f);
   spectrogramFrame_ = 0;
   for (auto& filter : filters_) filter.reset();
@@ -221,6 +226,33 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   }
   const auto loudnessMean = loudnessEnergy / static_cast<double>(numChannels * buffer.getNumSamples());
   momentaryLufs_ = loudnessMean > 0.0 ? -0.691f + 10.0f * std::log10(static_cast<float>(loudnessMean)) : -120.0f;
+  loudnessBlockEnergy_ += loudnessEnergy;
+  loudnessBlockSamples_ += buffer.getNumSamples() * numChannels;
+  const auto blockTarget = static_cast<int>(sampleRate_ * 0.4 * numChannels);
+  if (loudnessBlockSamples_ >= blockTarget) {
+    const auto blockMean = loudnessBlockEnergy_ / static_cast<double>(loudnessBlockSamples_);
+    if (loudnessBlockCount_ < static_cast<int>(loudnessBlocks_.size()))
+      loudnessBlocks_[static_cast<std::size_t>(loudnessBlockCount_++)] = static_cast<float>(blockMean);
+    loudnessBlockEnergy_ = 0.0;
+    loudnessBlockSamples_ = 0;
+    double ungatedEnergy = 0.0;
+    int ungatedCount = 0;
+    for (int i = 0; i < loudnessBlockCount_; ++i) {
+      const auto lufs = -0.691f + 10.0f * std::log10(std::max(loudnessBlocks_[static_cast<std::size_t>(i)], 1.0e-12f));
+      if (lufs > -70.0f) { ungatedEnergy += loudnessBlocks_[static_cast<std::size_t>(i)]; ++ungatedCount; }
+    }
+    if (ungatedCount > 0) {
+      const auto ungatedMean = static_cast<float>(ungatedEnergy / ungatedCount);
+      const auto relativeGate = -0.691f + 10.0f * std::log10(std::max(ungatedMean, 1.0e-12f)) - 10.0f;
+      double gatedEnergy = 0.0;
+      int gatedCount = 0;
+      for (int i = 0; i < loudnessBlockCount_; ++i) {
+        const auto lufs = -0.691f + 10.0f * std::log10(std::max(loudnessBlocks_[static_cast<std::size_t>(i)], 1.0e-12f));
+        if (lufs > relativeGate) { gatedEnergy += loudnessBlocks_[static_cast<std::size_t>(i)]; ++gatedCount; }
+      }
+      if (gatedCount > 0) integratedLufs_ = -0.691f + 10.0f * std::log10(static_cast<float>(gatedEnergy / gatedCount));
+    }
+  }
 
   float peak = 0.0f;
   double squareSum = 0.0;
