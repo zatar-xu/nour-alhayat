@@ -14,6 +14,7 @@ add_subdirectory("${JUCE_DIR}" "${CMAKE_BINARY_DIR}/JUCE")
 
 add_library(nour_audio_core STATIC
   src/MixerEngine.cpp
+  src/PhaseVocoderProcessor.cpp
   src/OfflineRenderer.cpp
 )
 target_include_directories(nour_audio_core PUBLIC include)

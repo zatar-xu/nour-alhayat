@@ -39,6 +39,9 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   modulationDelay_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
   reverb_.prepare(spec);
   chorus_.prepare(spec);
+  phaseVocoder_.prepare(sampleRate_, channels_);
+  truePeakOversampler_.initProcessing(static_cast<size_t>(std::max(1, maximumBlockSize)));
+  truePeakOversampler_.reset();
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
   loudnessBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
   for (auto& band : multibandBuffers_)
@@ -87,6 +90,8 @@ void MixerEngine::reset() noexcept {
   modulationPhase_ = 0.0f;
   reverb_.reset();
   chorus_.reset();
+  phaseVocoder_.reset();
+  truePeakOversampler_.reset();
   for (auto& band : multibandCompressors_) band.reset();
   for (auto& channelFilters : multibandFilters_)
     for (auto& filter : channelFilters) filter.reset();
@@ -529,6 +534,8 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   if (parameters_.voice.enabled) {
     juce::dsp::ProcessContextReplacing<float> voiceContext(block);
     for (auto& filter : voiceFilters_) filter.process(voiceContext);
+    if (std::abs(parameters_.voice.formantShiftSemitones) > 0.01f)
+      phaseVocoder_.process(buffer, std::pow(2.0f, parameters_.voice.formantShiftSemitones / 12.0f));
   }
   if (parameters_.voice.deReverb && parameters_.voice.deReverbAmount > 0.0f) {
     const auto attack = std::exp(-1.0f / (0.008f * static_cast<float>(sampleRate_)));
@@ -835,27 +842,13 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   lastPeak_ = peak;
   lastRms_ = meterSamples > 0.0 ? static_cast<float>(std::sqrt(squareSum / meterSamples)) : 0.0f;
   clipping_ = peak >= 0.999f;
+  // ITU-style true-peak measurement: 8x polyphase FIR oversampling.
+  // Oversampling is preallocated in prepare(), so the audio callback does not allocate.
   truePeakApprox_ = 0.0f;
-  for (int channel = 0; channel < numChannels; ++channel) {
-    const auto* data = buffer.getReadPointer(channel);
-    auto previous = previousSamples_[static_cast<std::size_t>(channel)];
-    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
-      const auto current = data[sample];
-      const auto next = sample + 1 < buffer.getNumSamples() ? data[sample + 1] : current;
-      const auto previousPrevious = sample > 1 ? data[sample - 2] : previous;
-      for (int step = 0; step <= 8; ++step) {
-        const auto t = static_cast<float>(step) / 8.0f;
-        const auto t2 = t * t;
-        const auto t3 = t2 * t;
-        const auto interpolated = 0.5f * ((2.0f * current) + (-previous + next) * t +
-            (2.0f * previousPrevious - 5.0f * current + 4.0f * next - (sample + 2 < buffer.getNumSamples() ? data[sample + 2] : next)) * t2 +
-            (-previousPrevious + 3.0f * current - 3.0f * next + (sample + 2 < buffer.getNumSamples() ? data[sample + 2] : next)) * t3);
-        truePeakApprox_ = std::max(truePeakApprox_, std::abs(interpolated));
-      }
-      previous = current;
-    }
-    previousSamples_[static_cast<std::size_t>(channel)] = previous;
-  }
+  const auto upsampled = truePeakOversampler_.processSamplesUp(juce::dsp::AudioBlock<float>(buffer));
+  for (size_t channel = 0; channel < upsampled.getNumChannels(); ++channel)
+    for (size_t sample = 0; sample < upsampled.getNumSamples(); ++sample)
+      truePeakApprox_ = std::max(truePeakApprox_, std::abs(upsampled.getSample(channel, sample)));
   if (numChannels >= 2) {
     double ll = 0.0, rr = 0.0, lr = 0.0;
     const auto* left = buffer.getReadPointer(0);

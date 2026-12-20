@@ -107,8 +107,9 @@ These checks do not substitute for a platform compile or a device test.
   active mixer parameters; it is not the same ExoPlayer decoder object. Device
   validation must cover underruns, route changes, Bluetooth, background playback,
   and long-running sessions.
-- The true-peak meter uses 8x cubic interpolation and is still an estimate, not
-  a standards-certified polyphase oversampled meter. Formant processing is a
-  bounded formant-region filter model, not a phase-vocoder formant shifter;
-  de-reverb is adaptive late-tail suppression, not blind deconvolution. These
-  limits are explicit so the UI does not imply studio-grade restoration.
+- The true-peak meter now uses JUCE's preallocated 8x polyphase FIR
+  oversampler. It is the realtime ITU-style measurement path; final release
+  certification still requires controlled tone/sweep fixtures. Formant
+  shifting uses a streaming STFT phase-vocoder with phase propagation and
+  spectral-bin remapping. De-reverb remains an adaptive late-tail suppressor;
+  blind deconvolution is not appropriate for an uncontrolled live callback.

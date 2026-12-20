@@ -6,6 +6,8 @@
 
 #include <juce_dsp/juce_dsp.h>
 
+#include "PhaseVocoderProcessor.h"
+
 namespace nour::audio {
 
 struct EqBand {
@@ -244,6 +246,9 @@ class MixerEngine final {
   std::array<Filter, 2> dynamicEqFilter_{};
   std::array<Filter, 2> humFilter_{};
   std::array<Filter, 3> voiceFilters_{};
+  PhaseVocoderProcessor phaseVocoder_{};
+  juce::dsp::Oversampling<float> truePeakOversampler_{
+      2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseFIR, true, false};
   float dereverbEnvelope_ = 0.0f;
   float dynamicEqEnvelope_ = 0.0f;
   float transientFastEnvelope_ = 0.0f;
