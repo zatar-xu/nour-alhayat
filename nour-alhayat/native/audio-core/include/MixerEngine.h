@@ -111,6 +111,14 @@ struct AdvancedProcessingParameters {
   float saturationMix = 0.0f;
 };
 
+struct VoiceProcessingParameters {
+  bool enabled = false;
+  float formantShiftSemitones = 0.0f;
+  float presence = 0.0f;
+  bool deReverb = false;
+  float deReverbAmount = 0.0f;
+};
+
 struct AutomationPoint {
   float timeMs = 0.0f;
   float value = 1.0f;
@@ -170,6 +178,7 @@ struct MixerParameters {
   TransientShaperParameters transientShaper{};
   RestorationParameters restoration{};
   AdvancedProcessingParameters advanced{};
+  VoiceProcessingParameters voice{};
   MasterAutomation masterAutomation{};
   MasterAutomation panAutomation{};
   MasterAutomation outputGainAutomation{};
@@ -234,6 +243,8 @@ class MixerEngine final {
   float deEsserEnvelope_ = 0.0f;
   std::array<Filter, 2> dynamicEqFilter_{};
   std::array<Filter, 2> humFilter_{};
+  std::array<Filter, 3> voiceFilters_{};
+  float dereverbEnvelope_ = 0.0f;
   float dynamicEqEnvelope_ = 0.0f;
   float transientFastEnvelope_ = 0.0f;
   float transientSlowEnvelope_ = 0.0f;

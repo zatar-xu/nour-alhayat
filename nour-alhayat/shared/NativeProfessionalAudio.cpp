@@ -365,6 +365,22 @@ void NativeProfessionalAudio::setAutomationLane(jsi::Runtime&, double sessionId,
   nour::audio::pcm_bridge::setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setVoiceProcessing(jsi::Runtime&, double sessionId, bool enabled,
+                                                  double formantShiftSemitones, double presence,
+                                                  bool deReverb, double deReverbAmount) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.voice.enabled = enabled;
+  parameters.voice.formantShiftSemitones = static_cast<float>(formantShiftSemitones);
+  parameters.voice.presence = static_cast<float>(presence);
+  parameters.voice.deReverb = deReverb;
+  parameters.voice.deReverbAmount = static_cast<float>(deReverbAmount);
+  engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

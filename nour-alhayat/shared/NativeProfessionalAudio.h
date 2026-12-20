@@ -58,6 +58,9 @@ class NativeProfessionalAudio final
                           double fxSendDb, double fxReturnDb, double parallelMix);
   void setAutomationLane(jsi::Runtime& rt, double sessionId, std::string parameter,
                          std::string points, bool enabled, double loopMs);
+  void setVoiceProcessing(jsi::Runtime& rt, double sessionId, bool enabled,
+                          double formantShiftSemitones, double presence,
+                          bool deReverb, double deReverbAmount);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

@@ -48,6 +48,8 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
     for (auto& filter : channelFilters) filter.prepare(spec);
   for (auto& filter : deEsserFilter_) filter.prepare(spec);
   for (auto& filter : dynamicEqFilter_) filter.prepare(spec);
+  for (auto& filter : humFilter_) filter.prepare(spec);
+  for (auto& filter : voiceFilters_) filter.prepare(spec);
   loudnessHighPass_.prepare(spec);
   loudnessShelf_.prepare(spec);
   loudnessHighPass_.coefficients = Coefficients::makeHighPass(sampleRate_, 60.0, 0.707);
@@ -92,6 +94,8 @@ void MixerEngine::reset() noexcept {
   deEsserEnvelope_ = 0.0f;
   for (auto& filter : dynamicEqFilter_) filter.reset();
   for (auto& filter : humFilter_) filter.reset();
+  for (auto& filter : voiceFilters_) filter.reset();
+  dereverbEnvelope_ = 0.0f;
   dynamicEqEnvelope_ = 0.0f;
   transientFastEnvelope_ = 0.0f;
   transientSlowEnvelope_ = 0.0f;
@@ -221,6 +225,9 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.advanced.saturationMode = std::clamp(parameters_.advanced.saturationMode, 0, 2);
   parameters_.advanced.saturationDrive = clampFinite(parameters_.advanced.saturationDrive, 0.1f, 8.0f, 1.0f);
   parameters_.advanced.saturationMix = clampFinite(parameters_.advanced.saturationMix, 0.0f, 1.0f, 0.0f);
+  parameters_.voice.formantShiftSemitones = clampFinite(parameters_.voice.formantShiftSemitones, -12.0f, 12.0f, 0.0f);
+  parameters_.voice.presence = clampFinite(parameters_.voice.presence, -12.0f, 12.0f, 0.0f);
+  parameters_.voice.deReverbAmount = clampFinite(parameters_.voice.deReverbAmount, 0.0f, 1.0f, 0.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -272,6 +279,13 @@ void MixerEngine::updateDynamicsFilters() {
         sampleRate_, parameters_.dynamicEq.frequencyHz, parameters_.dynamicEq.q);
     humFilter_[channel].coefficients = Coefficients::makeNotch(
         sampleRate_, parameters_.restoration.humFrequencyHz, parameters_.restoration.humQ);
+  const auto formantRatio = std::pow(2.0f, parameters_.voice.formantShiftSemitones / 12.0f);
+  const std::array<float, 3> formants{700.0f, 1400.0f, 2500.0f};
+  for (std::size_t index = 0; index < voiceFilters_.size(); ++index) {
+    const auto frequency = std::clamp(formants[index] * formantRatio, 120.0f, static_cast<float>(sampleRate_ * 0.42));
+    const auto gainDb = parameters_.voice.presence * (index == 1 ? 1.0f : 0.65f);
+    voiceFilters_[index].coefficients = Coefficients::makePeakFilter(sampleRate_, frequency, 1.1f, gainDb);
+  }
   }
 }
 
@@ -511,6 +525,23 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   if (parameters_.restoration.humRemoval) {
     juce::dsp::ProcessContextReplacing<float> humContext(block);
     humFilter_[0].process(humContext);
+  }
+  if (parameters_.voice.enabled) {
+    juce::dsp::ProcessContextReplacing<float> voiceContext(block);
+    for (auto& filter : voiceFilters_) filter.process(voiceContext);
+  }
+  if (parameters_.voice.deReverb && parameters_.voice.deReverbAmount > 0.0f) {
+    const auto attack = std::exp(-1.0f / (0.008f * static_cast<float>(sampleRate_)));
+    const auto release = std::exp(-1.0f / (0.65f * static_cast<float>(sampleRate_)));
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      float level = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel) level = std::max(level, std::abs(buffer.getSample(channel, sample)));
+      const auto coefficient = level > dereverbEnvelope_ ? attack : release;
+      dereverbEnvelope_ = coefficient * dereverbEnvelope_ + (1.0f - coefficient) * level;
+      const auto tailRatio = dereverbEnvelope_ > 1.0e-5f ? std::clamp((dereverbEnvelope_ - level) / dereverbEnvelope_, 0.0f, 1.0f) : 0.0f;
+      const auto gain = 1.0f - parameters_.voice.deReverbAmount * tailRatio;
+      for (int channel = 0; channel < numChannels; ++channel) buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gain);
+    }
   }
 
   if (parameters_.advanced.saturationEnabled && parameters_.advanced.saturationMix > 0.0f) {
@@ -810,8 +841,15 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     auto previous = previousSamples_[static_cast<std::size_t>(channel)];
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
       const auto current = data[sample];
-      for (int step = 0; step <= 4; ++step) {
-        const auto interpolated = previous + (current - previous) * (static_cast<float>(step) / 4.0f);
+      const auto next = sample + 1 < buffer.getNumSamples() ? data[sample + 1] : current;
+      const auto previousPrevious = sample > 1 ? data[sample - 2] : previous;
+      for (int step = 0; step <= 8; ++step) {
+        const auto t = static_cast<float>(step) / 8.0f;
+        const auto t2 = t * t;
+        const auto t3 = t2 * t;
+        const auto interpolated = 0.5f * ((2.0f * current) + (-previous + next) * t +
+            (2.0f * previousPrevious - 5.0f * current + 4.0f * next - (sample + 2 < buffer.getNumSamples() ? data[sample + 2] : next)) * t2 +
+            (-previousPrevious + 3.0f * current - 3.0f * next + (sample + 2 < buffer.getNumSamples() ? data[sample + 2] : next)) * t3);
         truePeakApprox_ = std::max(truePeakApprox_, std::abs(interpolated));
       }
       previous = current;
