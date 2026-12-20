@@ -60,6 +60,7 @@ class MixerEngine final {
   [[nodiscard]] const std::vector<float>& spectrum() const noexcept { return spectrum_; }
   [[nodiscard]] float stereoCorrelation() const noexcept { return stereoCorrelation_; }
   [[nodiscard]] bool clipping() const noexcept { return clipping_; }
+  [[nodiscard]] float momentaryLufs() const noexcept { return momentaryLufs_; }
   [[nodiscard]] const std::vector<float>& spectrogram() const noexcept { return spectrogram_; }
   void process(juce::AudioBuffer<float>& buffer) noexcept;
 
@@ -91,6 +92,10 @@ class MixerEngine final {
   int fftWritePos_ = 0;
   float stereoCorrelation_ = 1.0f;
   bool clipping_ = false;
+  float momentaryLufs_ = -120.0f;
+  juce::dsp::IIR::Filter<float> loudnessHighPass_;
+  juce::dsp::IIR::Filter<float> loudnessShelf_;
+  juce::AudioBuffer<float> loudnessBuffer_;
   std::vector<float> spectrogram_;
   int spectrogramFrame_ = 0;
 };

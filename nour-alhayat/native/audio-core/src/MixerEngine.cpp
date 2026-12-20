@@ -33,6 +33,12 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   reverb_.prepare(spec);
   chorus_.prepare(spec);
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
+  loudnessBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
+  loudnessHighPass_.prepare(spec);
+  loudnessShelf_.prepare(spec);
+  loudnessHighPass_.coefficients = Coefficients::makeHighPass(sampleRate_, 60.0, 0.707);
+  loudnessShelf_.coefficients = Coefficients::makeHighShelf(sampleRate_, 1500.0, 0.707,
+                                                            juce::Decibels::decibelsToGain(4.0f));
   fftData_.assign(4096, 0.0f);
   spectrum_.assign(1024, 0.0f);
   spectrogram_.assign(64 * 128, 0.0f);
@@ -52,6 +58,9 @@ void MixerEngine::reset() noexcept {
   reverb_.reset();
   chorus_.reset();
   auxBuffer_.clear();
+  loudnessBuffer_.clear();
+  loudnessHighPass_.reset();
+  loudnessShelf_.reset();
   lastPeak_ = 0.0f;
   lastRms_ = 0.0f;
   std::fill(fftData_.begin(), fftData_.end(), 0.0f);
@@ -59,6 +68,7 @@ void MixerEngine::reset() noexcept {
   fftWritePos_ = 0;
   stereoCorrelation_ = 1.0f;
   clipping_ = false;
+  momentaryLufs_ = -120.0f;
   std::fill(spectrogram_.begin(), spectrogram_.end(), 0.0f);
   spectrogramFrame_ = 0;
   for (auto& filter : filters_) filter.reset();
@@ -194,6 +204,23 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       right[sample] = mid - side;
     }
   }
+
+  for (int channel = 0; channel < numChannels; ++channel)
+    loudnessBuffer_.copyFrom(channel, 0, buffer, channel, 0, buffer.getNumSamples());
+  juce::dsp::AudioBlock<float> loudnessBlock(loudnessBuffer_.getArrayOfWritePointers(),
+                                             static_cast<size_t>(numChannels),
+                                             static_cast<size_t>(buffer.getNumSamples()));
+  juce::dsp::ProcessContextReplacing<float> loudnessContext(loudnessBlock);
+  loudnessHighPass_.process(loudnessContext);
+  loudnessShelf_.process(loudnessContext);
+  double loudnessEnergy = 0.0;
+  for (int channel = 0; channel < numChannels; ++channel) {
+    const auto* data = loudnessBuffer_.getReadPointer(channel);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+      loudnessEnergy += static_cast<double>(data[sample]) * data[sample];
+  }
+  const auto loudnessMean = loudnessEnergy / static_cast<double>(numChannels * buffer.getNumSamples());
+  momentaryLufs_ = loudnessMean > 0.0 ? -0.691f + 10.0f * std::log10(static_cast<float>(loudnessMean)) : -120.0f;
 
   float peak = 0.0f;
   double squareSum = 0.0;

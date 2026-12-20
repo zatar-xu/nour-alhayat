@@ -29,7 +29,7 @@ export class ProfessionalMixerSession {
     try { return JSON.parse(this.native.getSpectrum(this.id, bins)) as number[]; } catch { return []; }
   }
 
-  masteringMetrics(): {rmsDb: number; samplePeakDb: number; clipping: boolean; stereoCorrelation: number} | null {
+  masteringMetrics(): {rmsDb: number; samplePeakDb: number; momentaryLufs: number; clipping: boolean; stereoCorrelation: number} | null {
     try { return JSON.parse(this.native.getMasteringMetrics(this.id)); } catch { return null; }
   }
 
