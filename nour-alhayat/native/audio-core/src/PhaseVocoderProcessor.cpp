@@ -13,6 +13,8 @@ constexpr float kTwoPi = 2.0f * kPi;
 void PhaseVocoderProcessor::prepare(double sampleRate, int channels) noexcept {
   sampleRate_ = std::max(8000.0, sampleRate);
   channels_ = std::clamp(channels, 1, 2);
+  for (int index = 0; index < kSize; ++index)
+    windowValues_[static_cast<std::size_t>(index)] = 0.5f - 0.5f * std::cos(kTwoPi * static_cast<float>(index) / static_cast<float>(kSize - 1));
   reset();
 }
 
@@ -84,7 +86,7 @@ void PhaseVocoderProcessor::processFrame(int channel, float spectralRatio,
   const auto outputStart = frameStart + kSize;
   for (int n = 0; n < kSize; ++n) {
     const auto index = static_cast<std::size_t>((outputStart + n) % kRing);
-    const auto windowValue = window_.getWindowingTable()[n];
+    const auto windowValue = windowValues_[static_cast<std::size_t>(n)];
     outputRing_[static_cast<std::size_t>(channel)][index] += output[static_cast<std::size_t>(n)] / static_cast<float>(kSize);
     normalizer_[static_cast<std::size_t>(channel)][index] += windowValue * windowValue;
   }

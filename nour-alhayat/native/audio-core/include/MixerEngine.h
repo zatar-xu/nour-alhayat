@@ -248,7 +248,7 @@ class MixerEngine final {
   std::array<Filter, 3> voiceFilters_{};
   PhaseVocoderProcessor phaseVocoder_{};
   juce::dsp::Oversampling<float> truePeakOversampler_{
-      2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseFIR, true, false};
+      2, 3, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, false};
   float dereverbEnvelope_ = 0.0f;
   float dynamicEqEnvelope_ = 0.0f;
   float transientFastEnvelope_ = 0.0f;

@@ -37,6 +37,7 @@ class PhaseVocoderProcessor final {
   std::array<std::array<float, kSize * 2>, 2> previousPhase_{};
   std::array<std::array<float, kSize * 2>, 2> synthesisPhase_{};
   std::array<float, kSize * 2> fftData_{};
+  std::array<float, kSize> windowValues_{};
   int inputWrite_ = 0;
   int samplesSinceFrame_ = 0;
   std::int64_t inputAbsolute_ = 0;
