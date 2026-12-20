@@ -37,6 +37,19 @@ The graph is owned by the audio thread. JS only submits validated parameter snap
 5. Add rack, buses, meters, presets, scenes, and automation incrementally.
 6. Keep the existing player path as the regression baseline until Mixer Mode is stable.
 
-## Current boundary
+## Current Android PCM boundary
 
-The repository currently has no JUCE checkout, no CMake audio-core target, no generated TurboModule spec, and no iOS project. Therefore no native JUCE implementation is claimed in this phase. See `PROJECT_AUDIT.md` and `FINAL_IMPLEMENTATION_REPORT.md`.
+```text
+RNTP / Media3 ExoPlayer
+  -> NourPcmBridgeAudioProcessor
+  -> reflection-safe app JNI entry point
+  -> NourPcmBridge.cpp
+  -> JUCE MixerEngine (preallocated PCM buffer)
+  -> same Media3 PCM buffer
+  -> AudioSink / background playback output
+```
+
+The bridge accepts PCM16 only, validates channel count and block size, and uses
+preallocated native buffers. Parameter updates are synchronized from the active
+TurboModule session. The bridge is Android-specific; Web uses Web Audio and iOS
+still requires Xcode/device validation.

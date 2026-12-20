@@ -81,6 +81,29 @@ These checks do not substitute for a platform compile or a device test.
 - `.github/workflows/{juce-toolchain.yml,android-native-validation.yml,ios-native.yml}`
 - `docs/audio-engine/*`
 
-## Final status
+## Current status after RNTP PCM bridge
 
-The repository passes the requested static/integration checks. The large professional-mixer brief is not fully complete: substantial DSP/UI/platform items remain, and native/device execution evidence is intentionally deferred.
+- The Android RNTP fork now installs `NourPcmBridgeAudioProcessor` in Media3's
+  `DefaultAudioSink`. It sends decoded PCM16 blocks through JNI to
+  `shared/NourPcmBridge.cpp`, which runs the shared JUCE `MixerEngine` and writes
+  the processed samples back into the same Media3 buffer.
+- JUCE master automation is interpolated in `MixerEngine::process`, not in a JS
+  timer. The JS layer submits validated points; the audio callback evaluates them.
+- The native EQ supports 31 bands and six filter families. The app's compact UI
+  remains intentionally four-band until a dedicated curve editor is added.
+- The Mastering workspace exposes limiter ceiling/release, bypass, LUFS-I, LRA,
+  interpolated true-peak estimate, and DSP block timing.
+- The routing graph model validates buses, routes, cycles, and topological order.
+
+## Remaining verification and limitations
+
+- GitHub Actions Android compilation and a physical-device smoke test are still
+  the release gate for the PCM bridge. The local environment has no CMake/Android
+  SDK, so local native compilation is not evidence of success.
+- The bridge currently uses a dedicated JUCE bridge engine synchronized with the
+  active mixer parameters; it is not the same ExoPlayer decoder object. Device
+  validation must cover underruns, route changes, Bluetooth, background playback,
+  and long-running sessions.
+- True-peak is an interpolated estimate, not a standards-certified oversampled
+  meter. De-reverb, formant correction, and advanced restoration remain outside
+  the current DSP core and are not presented as implemented.
