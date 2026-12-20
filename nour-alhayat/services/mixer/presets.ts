@@ -16,7 +16,7 @@ export const FACTORY_PRESETS: ReadonlyArray<Pick<MixerPreset, 'id' | 'name' | 's
   {id: 'factory-night-listening', name: 'Night Listening', state: {channelVolumes: [0.55, 0.55, 0.55, 0.55, 0.55, 0.55], channelMutes: [false, false, false, false, false, false], channelSolos: [false, false, false, false, false, false], channelPans: [0, 0, 0, 0, 0, 0], master: 0.55, echo: 0, delay: 0, bass: -2, mid: 1, treble: -3, zone1: 0.55, zone2: 0.55, micPriority: true}},
 ];
 
-export type MixerPreset = {id: string; name: string; version: number; updatedAt: number; state: MixerState};
+export type MixerPreset = {id: string; name: string; version: number; updatedAt: number; state: MixerState; dsp?: Record<string, unknown>; routing?: Record<string, unknown>};
 export type MixerScene = MixerPreset & {category?: string};
 export type StoredMixerRecord = MixerPreset | MixerScene;
 type ValidationResult = {valid: true} | {valid: false; reason: string};
@@ -48,7 +48,7 @@ export function validateMixerState(value: unknown): ValidationResult {
 
 export function validateMixerRecord(value: unknown, kind?: 'preset' | 'scene'): ValidationResult {
   if (!isPlainObject(value)) return {valid: false, reason: 'record must be an object'};
-  const allowed = new Set(['id', 'name', 'version', 'updatedAt', 'state', ...(kind === 'scene' ? ['category'] : [])]);
+  const allowed = new Set(['id', 'name', 'version', 'updatedAt', 'state', 'dsp', 'routing', ...(kind === 'scene' ? ['category'] : [])]);
   if (Object.keys(value).some((key) => !allowed.has(key))) return {valid: false, reason: 'record contains an unknown field'};
   if (typeof value.id !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(value.id)) return {valid: false, reason: 'invalid record id'};
   if (typeof value.name !== 'string' || value.name.trim().length < 1 || value.name.length > 160) return {valid: false, reason: 'invalid record name'};
@@ -56,12 +56,14 @@ export function validateMixerRecord(value: unknown, kind?: 'preset' | 'scene'): 
   if (typeof value.updatedAt !== 'number' || !Number.isSafeInteger(value.updatedAt) || value.updatedAt < 0) return {valid: false, reason: 'invalid updatedAt'};
   const stateResult = validateMixerState(value.state);
   if (!stateResult.valid) return stateResult;
+  if (value.dsp !== undefined && !isPlainObject(value.dsp)) return {valid: false, reason: 'invalid dsp snapshot'};
+  if (value.routing !== undefined && !isPlainObject(value.routing)) return {valid: false, reason: 'invalid routing snapshot'};
   if (kind === 'scene' && value.category !== undefined && (typeof value.category !== 'string' || value.category.length > 80)) return {valid: false, reason: 'invalid scene category'};
   return {valid: true};
 }
 export function isMixerRecord(value: unknown, kind: 'preset' | 'scene'): value is StoredMixerRecord { return validateMixerRecord(value, kind).valid; }
 function cloneState(state: MixerState): MixerState { return {...state, channelVolumes: [...state.channelVolumes], channelPans: [...state.channelPans], channelMutes: [...state.channelMutes], channelSolos: [...state.channelSolos]}; }
-function cloneRecord<T extends StoredMixerRecord>(record: T): T { return {...record, state: cloneState(record.state)} as T; }
+function cloneRecord<T extends StoredMixerRecord>(record: T): T { return {...record, state: cloneState(record.state), dsp: record.dsp ? {...record.dsp} : undefined, routing: record.routing ? {...record.routing} : undefined} as T; }
 
 async function read<T extends StoredMixerRecord>(key: string, kind: 'preset' | 'scene'): Promise<T[]> {
   try {
@@ -87,23 +89,23 @@ export async function ensureFactoryPresets(): Promise<MixerPreset[]> {
   await write(PRESET_KEY, 'preset', merged);
   return merged.map(cloneRecord);
 }
-export async function saveMixerPreset(name: string, state: MixerState, id = `preset-${Date.now()}`): Promise<MixerPreset> {
-  const record: MixerPreset = {id, name: name.trim() || 'Custom', version: PRESET_VERSION, updatedAt: Date.now(), state: cloneState(state)};
+export async function saveMixerPreset(name: string, state: MixerState, id = `preset-${Date.now()}`, snapshots: Pick<MixerPreset, 'dsp' | 'routing'> = {}): Promise<MixerPreset> {
+  const record: MixerPreset = {id, name: name.trim() || 'Custom', version: PRESET_VERSION, updatedAt: Date.now(), state: cloneState(state), ...snapshots};
   const validation = validateMixerRecord(record, 'preset');
   if (!validation.valid) throw new Error(`Invalid mixer preset: ${validation.reason}`);
   const records = (await listMixerPresets()).filter((item) => item.id !== id); records.push(record);
   await write(PRESET_KEY, 'preset', records); return cloneRecord(record);
 }
-export async function restoreMixerPreset(record: MixerPreset): Promise<MixerPreset> { const validation = validateMixerRecord(record, 'preset'); if (!validation.valid) throw new Error(`Invalid mixer preset: ${validation.reason}`); return saveMixerPreset(record.name, record.state, record.id); }
+export async function restoreMixerPreset(record: MixerPreset): Promise<MixerPreset> { const validation = validateMixerRecord(record, 'preset'); if (!validation.valid) throw new Error(`Invalid mixer preset: ${validation.reason}`); return saveMixerPreset(record.name, record.state, record.id, record); }
 export async function deleteMixerPreset(id: string): Promise<void> { await write(PRESET_KEY, 'preset', (await listMixerPresets()).filter((item) => item.id !== id)); }
 
 export async function listMixerScenes(): Promise<MixerScene[]> { return read<MixerScene>(SCENE_KEY, 'scene'); }
-export async function saveMixerScene(name: string, state: MixerState, category = 'Custom', id = `scene-${Date.now()}`): Promise<MixerScene> {
-  const record: MixerScene = {id, name: name.trim() || 'Scene', category: category.trim() || 'Custom', version: PRESET_VERSION, updatedAt: Date.now(), state: cloneState(state)};
+export async function saveMixerScene(name: string, state: MixerState, category = 'Custom', id = `scene-${Date.now()}`, snapshots: Pick<MixerPreset, 'dsp' | 'routing'> = {}): Promise<MixerScene> {
+  const record: MixerScene = {id, name: name.trim() || 'Scene', category: category.trim() || 'Custom', version: PRESET_VERSION, updatedAt: Date.now(), state: cloneState(state), ...snapshots};
   const validation = validateMixerRecord(record, 'scene');
   if (!validation.valid) throw new Error(`Invalid mixer scene: ${validation.reason}`);
   const records = (await listMixerScenes()).filter((item) => item.id !== id); records.push(record);
   await write(SCENE_KEY, 'scene', records); return cloneRecord(record);
 }
-export async function restoreMixerScene(record: MixerScene): Promise<MixerScene> { const validation = validateMixerRecord(record, 'scene'); if (!validation.valid) throw new Error(`Invalid mixer scene: ${validation.reason}`); return saveMixerScene(record.name, record.state, record.category, record.id); }
+export async function restoreMixerScene(record: MixerScene): Promise<MixerScene> { const validation = validateMixerRecord(record, 'scene'); if (!validation.valid) throw new Error(`Invalid mixer scene: ${validation.reason}`); return saveMixerScene(record.name, record.state, record.category, record.id, record); }
 export async function deleteMixerScene(id: string): Promise<void> { await write(SCENE_KEY, 'scene', (await listMixerScenes()).filter((item) => item.id !== id)); }

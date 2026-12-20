@@ -91,6 +91,7 @@ void MixerEngine::reset() noexcept {
   for (auto& filter : deEsserFilter_) filter.reset();
   deEsserEnvelope_ = 0.0f;
   for (auto& filter : dynamicEqFilter_) filter.reset();
+  for (auto& filter : humFilter_) filter.reset();
   dynamicEqEnvelope_ = 0.0f;
   transientFastEnvelope_ = 0.0f;
   transientSlowEnvelope_ = 0.0f;
@@ -204,6 +205,8 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.restoration.reductionDb = clampFinite(parameters_.restoration.reductionDb, 0.0f, 48.0f, 18.0f);
   parameters_.restoration.clickThreshold = clampFinite(parameters_.restoration.clickThreshold, 0.1f, 1.0f, 0.92f);
   parameters_.restoration.clipCeiling = clampFinite(parameters_.restoration.clipCeiling, 0.1f, 1.0f, 0.98f);
+  parameters_.restoration.humFrequencyHz = clampFinite(parameters_.restoration.humFrequencyHz, 45.0f, 400.0f, 50.0f);
+  parameters_.restoration.humQ = clampFinite(parameters_.restoration.humQ, 1.0f, 30.0f, 8.0f);
   parameters_.advanced.agcTargetDb = clampFinite(parameters_.advanced.agcTargetDb, -36.0f, -3.0f, -18.0f);
   parameters_.advanced.agcMaxGainDb = clampFinite(parameters_.advanced.agcMaxGainDb, 0.0f, 24.0f, 12.0f);
   parameters_.advanced.agcAttackMs = clampFinite(parameters_.advanced.agcAttackMs, 1.0f, 2000.0f, 20.0f);
@@ -263,6 +266,8 @@ void MixerEngine::updateDynamicsFilters() {
     deEsserFilter_[channel].coefficients = Coefficients::makeBandPass(sampleRate_, parameters_.deEsser.frequencyHz, parameters_.deEsser.q);
     dynamicEqFilter_[channel].coefficients = Coefficients::makeBandPass(
         sampleRate_, parameters_.dynamicEq.frequencyHz, parameters_.dynamicEq.q);
+    humFilter_[channel].coefficients = Coefficients::makeNotch(
+        sampleRate_, parameters_.restoration.humFrequencyHz, parameters_.restoration.humQ);
   }
 }
 
@@ -497,6 +502,10 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
         restorationPrevious_[static_cast<std::size_t>(channel)] = value;
       }
     }
+  }
+  if (parameters_.restoration.humRemoval) {
+    juce::dsp::ProcessContextReplacing<float> humContext(block);
+    humFilter_[0].process(humContext);
   }
 
   if (parameters_.advanced.saturationEnabled && parameters_.advanced.saturationMix > 0.0f) {

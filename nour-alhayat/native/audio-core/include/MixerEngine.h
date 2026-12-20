@@ -90,6 +90,9 @@ struct RestorationParameters {
   float reductionDb = 18.0f;
   float clickThreshold = 0.92f;
   float clipCeiling = 0.98f;
+  bool humRemoval = false;
+  float humFrequencyHz = 50.0f;
+  float humQ = 8.0f;
 };
 
 struct AdvancedProcessingParameters {
@@ -223,6 +226,7 @@ class MixerEngine final {
   Filter deEsserFilter_[2];
   float deEsserEnvelope_ = 0.0f;
   std::array<Filter, 2> dynamicEqFilter_{};
+  std::array<Filter, 2> humFilter_{};
   float dynamicEqEnvelope_ = 0.0f;
   float transientFastEnvelope_ = 0.0f;
   float transientSlowEnvelope_ = 0.0f;

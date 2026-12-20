@@ -304,6 +304,19 @@ void NativeProfessionalAudio::setMasterAutomation(jsi::Runtime&, double sessionI
   nour::audio::pcm_bridge::setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setHumRemoval(jsi::Runtime&, double sessionId, bool enabled,
+                                            double frequencyHz, double q) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.restoration.humRemoval = enabled;
+  parameters.restoration.humFrequencyHz = static_cast<float>(frequencyHz);
+  parameters.restoration.humQ = static_cast<float>(q);
+  engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);
