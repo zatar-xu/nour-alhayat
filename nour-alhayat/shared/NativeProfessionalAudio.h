@@ -36,6 +36,9 @@ class NativeProfessionalAudio final
   void setDeEsser(jsi::Runtime& rt, double sessionId, bool enabled, double frequencyHz,
                  double q, double thresholdDb, double reductionDb, double attackMs,
                  double releaseMs);
+  void setDynamicEq(jsi::Runtime& rt, double sessionId, bool enabled, double frequencyHz,
+                    double q, double thresholdDb, double maxReductionDb, double attackMs,
+                    double releaseMs);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

@@ -169,6 +169,24 @@ void NativeProfessionalAudio::setDeEsser(jsi::Runtime&, double sessionId, bool e
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setDynamicEq(jsi::Runtime&, double sessionId, bool enabled,
+                                           double frequencyHz, double q, double thresholdDb,
+                                           double maxReductionDb, double attackMs,
+                                           double releaseMs) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.dynamicEq.enabled = enabled;
+  parameters.dynamicEq.frequencyHz = static_cast<float>(frequencyHz);
+  parameters.dynamicEq.q = static_cast<float>(q);
+  parameters.dynamicEq.thresholdDb = static_cast<float>(thresholdDb);
+  parameters.dynamicEq.maxReductionDb = static_cast<float>(maxReductionDb);
+  parameters.dynamicEq.attackMs = static_cast<float>(attackMs);
+  parameters.dynamicEq.releaseMs = static_cast<float>(releaseMs);
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

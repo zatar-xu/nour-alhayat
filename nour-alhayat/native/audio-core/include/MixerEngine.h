@@ -57,6 +57,19 @@ struct DeEsserParameters {
   float releaseMs = 80.0f;
 };
 
+// A bounded, single-band dynamic EQ. The detector and the processed band use
+// the same band-pass response, so gain reduction is limited to the selected
+// frequency region instead of attenuating the whole signal.
+struct DynamicEqParameters {
+  bool enabled = false;
+  float frequencyHz = 3000.0f;
+  float q = 1.0f;
+  float thresholdDb = -24.0f;
+  float maxReductionDb = 12.0f;
+  float attackMs = 5.0f;
+  float releaseMs = 120.0f;
+};
+
 struct MixerParameters {
   float inputGainDb = 0.0f;
   float outputGainDb = 0.0f;
@@ -96,6 +109,7 @@ struct MixerParameters {
   ExpanderParameters expander{};
   MultibandCompressorParameters multibandCompressor{};
   DeEsserParameters deEsser{};
+  DynamicEqParameters dynamicEq{};
   std::array<EqBand, 4> eq{};
 };
 
@@ -152,6 +166,8 @@ class MixerEngine final {
   std::array<juce::AudioBuffer<float>, 3> multibandBuffers_{};
   Filter deEsserFilter_[2];
   float deEsserEnvelope_ = 0.0f;
+  std::array<Filter, 2> dynamicEqFilter_{};
+  float dynamicEqEnvelope_ = 0.0f;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   std::array<juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>, 3> delayTaps_{{
       juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000),

@@ -47,6 +47,7 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   for (auto& channelFilters : multibandFilters_)
     for (auto& filter : channelFilters) filter.prepare(spec);
   for (auto& filter : deEsserFilter_) filter.prepare(spec);
+  for (auto& filter : dynamicEqFilter_) filter.prepare(spec);
   loudnessHighPass_.prepare(spec);
   loudnessShelf_.prepare(spec);
   loudnessHighPass_.coefficients = Coefficients::makeHighPass(sampleRate_, 60.0, 0.707);
@@ -81,6 +82,8 @@ void MixerEngine::reset() noexcept {
     for (auto& filter : channelFilters) filter.reset();
   for (auto& filter : deEsserFilter_) filter.reset();
   deEsserEnvelope_ = 0.0f;
+  for (auto& filter : dynamicEqFilter_) filter.reset();
+  dynamicEqEnvelope_ = 0.0f;
   auxBuffer_.clear();
   loudnessBuffer_.clear();
   loudnessHighPass_.reset();
@@ -170,6 +173,13 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.deEsser.reductionDb = clampFinite(parameters_.deEsser.reductionDb, 0.0f, 24.0f, 12.0f);
   parameters_.deEsser.attackMs = clampFinite(parameters_.deEsser.attackMs, 0.1f, 100.0f, 1.0f);
   parameters_.deEsser.releaseMs = clampFinite(parameters_.deEsser.releaseMs, 1.0f, 1000.0f, 80.0f);
+  parameters_.dynamicEq.frequencyHz = clampFinite(parameters_.dynamicEq.frequencyHz, 80.0f,
+                                                   static_cast<float>(sampleRate_ * 0.45), 3000.0f);
+  parameters_.dynamicEq.q = clampFinite(parameters_.dynamicEq.q, 0.2f, 12.0f, 1.0f);
+  parameters_.dynamicEq.thresholdDb = clampFinite(parameters_.dynamicEq.thresholdDb, -80.0f, 0.0f, -24.0f);
+  parameters_.dynamicEq.maxReductionDb = clampFinite(parameters_.dynamicEq.maxReductionDb, 0.0f, 24.0f, 12.0f);
+  parameters_.dynamicEq.attackMs = clampFinite(parameters_.dynamicEq.attackMs, 0.1f, 1000.0f, 5.0f);
+  parameters_.dynamicEq.releaseMs = clampFinite(parameters_.dynamicEq.releaseMs, 1.0f, 3000.0f, 120.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -217,6 +227,8 @@ void MixerEngine::updateDynamicsFilters() {
     multibandFilters_[2][channel].coefficients = Coefficients::makeLowPass(sampleRate_, safeHigh);
     multibandFilters_[3][channel].coefficients = Coefficients::makeHighPass(sampleRate_, safeHigh);
     deEsserFilter_[channel].coefficients = Coefficients::makeBandPass(sampleRate_, parameters_.deEsser.frequencyHz, parameters_.deEsser.q);
+    dynamicEqFilter_[channel].coefficients = Coefficients::makeBandPass(
+        sampleRate_, parameters_.dynamicEq.frequencyHz, parameters_.dynamicEq.q);
   }
 }
 
@@ -343,6 +355,30 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
           : 1.0f;
       for (int channel = 0; channel < numChannels; ++channel)
         buffer.setSample(channel, sample, buffer.getSample(channel, sample) * reduction);
+    }
+  }
+  if (parameters_.dynamicEq.enabled && parameters_.dynamicEq.maxReductionDb > 0.0f) {
+    const auto attack = std::exp(-1.0f / (parameters_.dynamicEq.attackMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto release = std::exp(-1.0f / (parameters_.dynamicEq.releaseMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto maxReduction = parameters_.dynamicEq.maxReductionDb;
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      std::array<float, 2> bandSamples{};
+      float bandLevel = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel) {
+        bandSamples[static_cast<std::size_t>(channel)] =
+            dynamicEqFilter_[channel].processSample(buffer.getSample(channel, sample));
+        bandLevel = std::max(bandLevel, std::abs(bandSamples[static_cast<std::size_t>(channel)]));
+      }
+      const auto coefficient = bandLevel > dynamicEqEnvelope_ ? attack : release;
+      dynamicEqEnvelope_ = coefficient * dynamicEqEnvelope_ + (1.0f - coefficient) * bandLevel;
+      const auto levelDb = juce::Decibels::gainToDecibels(std::max(dynamicEqEnvelope_, 1.0e-8f));
+      const auto reductionDb = std::clamp(levelDb - parameters_.dynamicEq.thresholdDb, 0.0f, maxReduction);
+      const auto bandGain = juce::Decibels::decibelsToGain(-reductionDb);
+      for (int channel = 0; channel < numChannels; ++channel) {
+        const auto dry = buffer.getSample(channel, sample);
+        const auto band = bandSamples[static_cast<std::size_t>(channel)];
+        buffer.setSample(channel, sample, dry + band * (bandGain - 1.0f));
+      }
     }
   }
   if (parameters_.modulationMode == 0) {

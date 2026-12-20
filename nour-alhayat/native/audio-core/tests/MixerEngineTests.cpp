@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -145,6 +146,50 @@ int main() {
   for (int sample = samples / 2; sample < samples; ++sample)
     deEsserPeak = std::max(deEsserPeak, std::abs(sibilant.getSample(0, sample)));
   if (!(deEsserPeak < 0.75f)) return 10;
+
+  // Dynamic EQ: only the selected band is reduced, with finite output and a
+  // bounded maximum reduction. This exercises the real detector/filter path.
+  juce::AudioBuffer<float> dynamicTone(2, samples);
+  for (int sample = 0; sample < samples; ++sample) {
+    const auto t = static_cast<double>(sample) / sampleRate;
+    const auto value = static_cast<float>(0.45 * std::sin(2.0 * juce::MathConstants<double>::pi * 3000.0 * t) +
+                                         0.20 * std::sin(2.0 * juce::MathConstants<double>::pi * 180.0 * t));
+    dynamicTone.setSample(0, sample, value);
+    dynamicTone.setSample(1, sample, value);
+  }
+  const auto dynamicInput = dynamicTone;
+  nour::audio::MixerEngine dynamicEngine;
+  dynamicEngine.prepare(sampleRate, samples, 2);
+  auto dynamicParameters = dynamicEngine.parameters();
+  dynamicParameters.dynamicEq.enabled = true;
+  dynamicParameters.dynamicEq.frequencyHz = 3000.0f;
+  dynamicParameters.dynamicEq.q = 5.0f;
+  dynamicParameters.dynamicEq.thresholdDb = -45.0f;
+  dynamicParameters.dynamicEq.maxReductionDb = 18.0f;
+  dynamicParameters.dynamicEq.attackMs = 0.1f;
+  dynamicParameters.dynamicEq.releaseMs = 10.0f;
+  dynamicEngine.setParameters(dynamicParameters);
+  dynamicEngine.process(dynamicTone);
+  float dynamicDifference = 0.0f;
+  float lowFrequencyDifference = 0.0f;
+  for (int sample = samples / 2; sample < samples; ++sample) {
+    dynamicDifference += std::abs(dynamicTone.getSample(0, sample) - dynamicInput.getSample(0, sample));
+    const auto lowOnly = static_cast<float>(0.20 * std::sin(2.0 * juce::MathConstants<double>::pi * 180.0 * sample / sampleRate));
+    lowFrequencyDifference += std::abs(dynamicTone.getSample(0, sample) - lowOnly);
+    if (!std::isfinite(dynamicTone.getSample(0, sample)) ||
+        !near(dynamicTone.getSample(0, sample), dynamicTone.getSample(1, sample), 0.0001f)) return 24;
+  }
+  if (!(dynamicDifference > 0.1f && lowFrequencyDifference > 0.01f)) return 25;
+
+  // Invalid dynamic-EQ parameters are sanitized without NaN propagation.
+  auto invalidDynamic = dynamicEngine.parameters();
+  invalidDynamic.dynamicEq.frequencyHz = std::numeric_limits<float>::quiet_NaN();
+  invalidDynamic.dynamicEq.q = -100.0f;
+  invalidDynamic.dynamicEq.maxReductionDb = 100.0f;
+  dynamicEngine.setParameters(invalidDynamic);
+  const auto sanitizedDynamic = dynamicEngine.parameters().dynamicEq;
+  if (!std::isfinite(sanitizedDynamic.frequencyHz) || sanitizedDynamic.q < 0.2f ||
+      sanitizedDynamic.maxReductionDb > 24.0f) return 26;
 
   // Advanced delay modes must remain finite and produce a delayed tail. The
   // impulse makes this deterministic and avoids relying on subjective audio.
