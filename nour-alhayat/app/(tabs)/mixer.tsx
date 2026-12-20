@@ -146,7 +146,27 @@ export default function MixerScreen() {
   const updateCrossfade = (value: number) => { setCrossfade(value); setCrossfader(value); };
   const exportCurrentRemix = async () => { if (!deckA || !deckB || exporting) return; setExporting(true); setExportProgress(0); try { const uri = await exportRemix({ deckAUri: deckA.localUri, deckBUri: deckB.localUri, deckAVolume: deckVolumes.A, deckBVolume: deckVolumes.B, crossfader: crossfade }, setExportProgress); Alert.alert('تم تصدير الريمكس', uri, [{ text: 'مشاركة', onPress: () => { void Share.share({ url: uri, message: 'ريمكس من نور الحياة' }); } }, { text: 'إغلاق' }]); } catch (error) { Alert.alert('فشل التصدير', error instanceof Error ? error.message : 'تعذر إنشاء ملف الريمكس'); } finally { setExporting(false); } };
   const exportNativeDsp = async () => { if (!deckA || nativeExporting || !professionalSession.current || !FileSystem.documentDirectory) return; setNativeExporting(true); try { const output = `${FileSystem.documentDirectory}nour-dsp-${Date.now()}.wav`; const uri = professionalSession.current.renderFile(deckA.localUri, output); if (!uri) throw new Error('محرك JUCE غير متاح في هذا البناء'); Alert.alert('تم تصدير WAV عبر JUCE', uri, [{ text: 'مشاركة', onPress: () => { void Share.share({ url: uri, message: 'ملف معالج بمحرك JUCE' }); } }, { text: 'إغلاق' }]); } catch (error) { Alert.alert('فشل تصدير JUCE', error instanceof Error ? error.message : 'تعذر معالجة الملف'); } finally { setNativeExporting(false); } };
-  const toggleRealtimeNative = () => { if (!professionalSession.current || !deckA) return; if (realtimeNative) { professionalSession.current.stopRealtime(); setRealtimeNative(false); return; } if (!professionalSession.current.startRealtimeFile(deckA.localUri)) { Alert.alert('تعذر التشغيل الأصلي', 'تعذر فتح ملف الترنيمة عبر جهاز الصوت Native'); return; } setRealtimeNative(true); };
+  const resolveRealtimeFile = async (): Promise<string | null> => {
+    if (deckA?.localUri) return deckA.localUri;
+    const item = TrackPlayer.getActiveMediaItem();
+    const source = item?.url;
+    if (!source || typeof source !== 'string') return null;
+    if (source.startsWith('file://')) return source;
+    if (!FileSystem.documentDirectory) return null;
+    const directory = `${FileSystem.documentDirectory}juce-realtime-cache/`;
+    await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+    const key = encodeURIComponent(String(item?.mediaId ?? source)).replace(/%/g, '').slice(0, 80);
+    const pathname = source.split('?')[0].toLowerCase();
+    const candidateExtension = pathname.match(/\.(m4a|mp4|mp3|wav|aac|flac|ogg)$/)?.[1] ?? 'm4a';
+    const target = `${directory}${key}.${candidateExtension}`;
+    const info = await FileSystem.getInfoAsync(target);
+    if (!info.exists) {
+      const download = FileSystem.createDownloadResumable(source, target, {}, () => undefined);
+      await download.downloadAsync();
+    }
+    return target;
+  };
+  const toggleRealtimeNative = async () => { if (!professionalSession.current) return; if (realtimeNative) { professionalSession.current.stopRealtime(); setRealtimeNative(false); return; } try { const source = await resolveRealtimeFile(); if (!source || !professionalSession.current.startRealtimeFile(source)) throw new Error('تعذر تحويل المصدر إلى ملف صوتي محلي قابل للمعالجة'); setRealtimeNative(true); } catch (error) { Alert.alert('تعذر التشغيل الأصلي', error instanceof Error ? error.message : 'تعذر تنزيل المصدر الصوتي'); } };
   const toggleRemix = async () => { try { if (remixPlaying) { await pauseRemix(); setRemixPlaying(false); } else { await playRemix(); setRemixPlaying(true); } } catch (error) { Alert.alert('تعذر تشغيل الريمكس', error instanceof Error ? error.message : 'اختر Deck صالحاً من الكاش'); } };
   const updateFx = (patch: Partial<HymnEffectsState>) => { setFx(setHymnEffectsState(patch)); if (patch.delay !== undefined) patchLiveMixer({ echo: patch.delay }); };
   const activateDeckEffect = (id: DeckId, type: 'chorus' | 'flanger' | 'phaser' | 'distortion' | 'pitchShift' | 'noiseGate') => {
