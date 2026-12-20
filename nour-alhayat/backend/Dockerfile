@@ -24,6 +24,7 @@ RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdl
 
 COPY index.js .
 COPY last-fallback.js .
+COPY lyricsRuntime.js .
 COPY pytubefix_fallback.py .
 COPY yt_dlp_runner.py .
 COPY transcribe_whisper.py .
