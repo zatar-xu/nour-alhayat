@@ -61,3 +61,26 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  runtime-smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright in CI only
+        run: npm install --no-save --no-package-lock playwright@1.52.0
+        working-directory: nour-alhayat
+      - name: Install Chromium in CI only
+        run: npx playwright install --with-deps chromium
+        working-directory: nour-alhayat
+      - name: Run deployed web smoke test
+        env:
+          WEB_URL: https://zatar-xu.github.io/nour-alhayat/
+        run: node scripts/web-smoke.mjs
+        working-directory: nour-alhayat
