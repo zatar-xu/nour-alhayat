@@ -58,6 +58,14 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   spectrogram_.assign(64 * 128, 0.0f);
   limiter_.setThreshold(parameters_.limiterCeilingDb);
   limiter_.setRelease(parameters_.limiterReleaseMs);
+  // Apply the default parameter object during preparation as well as during
+  // later UI updates. Without this, a newly created session can enter the
+  // callback with JUCE's processor defaults instead of MixerParameters,
+  // producing an invalid silent first signal for analyzer-only sessions.
+  compressor_.setThreshold(parameters_.compressorThresholdDb);
+  compressor_.setRatio(parameters_.compressorRatio);
+  compressor_.setAttack(parameters_.compressorAttackMs);
+  compressor_.setRelease(parameters_.compressorReleaseMs);
   for (auto& filter : filters_) filter.prepare(spec);
   updateFilters();
   reset();
