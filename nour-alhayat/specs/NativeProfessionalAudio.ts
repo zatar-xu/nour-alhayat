@@ -33,6 +33,7 @@ export interface Spec extends TurboModule {
   readonly setDeEsser: (sessionId: number, enabled: boolean, frequencyHz: number, q: number, thresholdDb: number, reductionDb: number, attackMs: number, releaseMs: number) => void;
   readonly setDynamicEq: (sessionId: number, enabled: boolean, frequencyHz: number, q: number, thresholdDb: number, maxReductionDb: number, attackMs: number, releaseMs: number) => void;
   readonly setTransientShaper: (sessionId: number, enabled: boolean, attack: number, sustain: number, attackMs: number, releaseMs: number) => void;
+  readonly setRestoration: (sessionId: number, noiseReduction: boolean, deClick: boolean, deClip: boolean, noiseThresholdDb: number, reductionDb: number, clickThreshold: number, clipCeiling: number) => void;
   readonly setDelay: (
     sessionId: number,
     timeMs: number,

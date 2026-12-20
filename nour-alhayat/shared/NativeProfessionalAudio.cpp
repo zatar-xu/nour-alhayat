@@ -202,6 +202,20 @@ void NativeProfessionalAudio::setTransientShaper(jsi::Runtime&, double sessionId
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setRestoration(jsi::Runtime&, double sessionId, bool noiseReduction,
+                                             bool deClick, bool deClip, double noiseThresholdDb,
+                                             double reductionDb, double clickThreshold,
+                                             double clipCeiling) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.restoration = {noiseReduction, deClick, deClip, static_cast<float>(noiseThresholdDb),
+                            static_cast<float>(reductionDb), static_cast<float>(clickThreshold),
+                            static_cast<float>(clipCeiling)};
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

@@ -41,6 +41,9 @@ class NativeProfessionalAudio final
                     double releaseMs);
   void setTransientShaper(jsi::Runtime& rt, double sessionId, bool enabled, double attack,
                           double sustain, double attackMs, double releaseMs);
+  void setRestoration(jsi::Runtime& rt, double sessionId, bool noiseReduction, bool deClick,
+                      bool deClip, double noiseThresholdDb, double reductionDb,
+                      double clickThreshold, double clipCeiling);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

@@ -81,6 +81,16 @@ struct TransientShaperParameters {
   float releaseMs = 80.0f;
 };
 
+struct RestorationParameters {
+  bool noiseReduction = false;
+  bool deClick = false;
+  bool deClip = false;
+  float noiseThresholdDb = -48.0f;
+  float reductionDb = 18.0f;
+  float clickThreshold = 0.92f;
+  float clipCeiling = 0.98f;
+};
+
 struct MixerParameters {
   float inputGainDb = 0.0f;
   float outputGainDb = 0.0f;
@@ -122,6 +132,7 @@ struct MixerParameters {
   DeEsserParameters deEsser{};
   DynamicEqParameters dynamicEq{};
   TransientShaperParameters transientShaper{};
+  RestorationParameters restoration{};
   std::array<EqBand, 4> eq{};
 };
 
@@ -182,6 +193,8 @@ class MixerEngine final {
   float dynamicEqEnvelope_ = 0.0f;
   float transientFastEnvelope_ = 0.0f;
   float transientSlowEnvelope_ = 0.0f;
+  float restorationNoiseFloor_ = 0.0f;
+  std::array<float, 2> restorationPrevious_{};
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   std::array<juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>, 3> delayTaps_{{
       juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000),

@@ -94,6 +94,8 @@ void MixerEngine::reset() noexcept {
   dynamicEqEnvelope_ = 0.0f;
   transientFastEnvelope_ = 0.0f;
   transientSlowEnvelope_ = 0.0f;
+  restorationNoiseFloor_ = 0.0f;
+  restorationPrevious_.fill(0.0f);
   auxBuffer_.clear();
   loudnessBuffer_.clear();
   loudnessHighPass_.reset();
@@ -194,6 +196,10 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.transientShaper.sustain = clampFinite(parameters_.transientShaper.sustain, -1.0f, 1.0f, 0.0f);
   parameters_.transientShaper.attackMs = clampFinite(parameters_.transientShaper.attackMs, 0.1f, 100.0f, 1.0f);
   parameters_.transientShaper.releaseMs = clampFinite(parameters_.transientShaper.releaseMs, 1.0f, 3000.0f, 80.0f);
+  parameters_.restoration.noiseThresholdDb = clampFinite(parameters_.restoration.noiseThresholdDb, -100.0f, -1.0f, -48.0f);
+  parameters_.restoration.reductionDb = clampFinite(parameters_.restoration.reductionDb, 0.0f, 48.0f, 18.0f);
+  parameters_.restoration.clickThreshold = clampFinite(parameters_.restoration.clickThreshold, 0.1f, 1.0f, 0.92f);
+  parameters_.restoration.clipCeiling = clampFinite(parameters_.restoration.clipCeiling, 0.1f, 1.0f, 0.98f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -419,6 +425,28 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       const auto gain = juce::Decibels::decibelsToGain(std::clamp(gainDb, -12.0f, 12.0f));
       for (int channel = 0; channel < numChannels; ++channel)
         buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gain);
+    }
+  }
+  if (parameters_.restoration.noiseReduction || parameters_.restoration.deClick || parameters_.restoration.deClip) {
+    const auto noiseThreshold = juce::Decibels::decibelsToGain(parameters_.restoration.noiseThresholdDb);
+    const auto noiseGain = juce::Decibels::decibelsToGain(-parameters_.restoration.reductionDb);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      for (int channel = 0; channel < numChannels; ++channel) {
+        const auto current = buffer.getSample(channel, sample);
+        const auto previous = restorationPrevious_[static_cast<std::size_t>(channel)];
+        auto value = current;
+        if (parameters_.restoration.deClick && std::abs(current - previous) > parameters_.restoration.clickThreshold)
+          value = previous * 0.5f + current * 0.5f;
+        if (parameters_.restoration.noiseReduction) {
+          restorationNoiseFloor_ = 0.9995f * restorationNoiseFloor_ + 0.0005f * std::abs(value);
+          if (restorationNoiseFloor_ < noiseThreshold && std::abs(value) < noiseThreshold)
+            value *= noiseGain;
+        }
+        if (parameters_.restoration.deClip)
+          value = std::tanh(value / parameters_.restoration.clipCeiling) * parameters_.restoration.clipCeiling;
+        buffer.setSample(channel, sample, value);
+        restorationPrevious_[static_cast<std::size_t>(channel)] = value;
+      }
     }
   }
   if (parameters_.modulationMode == 0) {

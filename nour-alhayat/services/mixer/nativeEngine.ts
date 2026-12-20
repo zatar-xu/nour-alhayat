@@ -12,6 +12,7 @@ export interface ProfessionalAudioNative {
   setDeEsser(sessionId: number, enabled: boolean, frequencyHz: number, q: number, thresholdDb: number, reductionDb: number, attackMs: number, releaseMs: number): void;
   setDynamicEq(sessionId: number, enabled: boolean, frequencyHz: number, q: number, thresholdDb: number, maxReductionDb: number, attackMs: number, releaseMs: number): void;
   setTransientShaper(sessionId: number, enabled: boolean, attack: number, sustain: number, attackMs: number, releaseMs: number): void;
+  setRestoration(sessionId: number, noiseReduction: boolean, deClick: boolean, deClip: boolean, noiseThresholdDb: number, reductionDb: number, clickThreshold: number, clipCeiling: number): void;
   setDelay(sessionId: number, timeMs: number, feedback: number, mix: number): void;
   setStereoWidth(sessionId: number, width: number): void;
   setBusRouting(sessionId: number, auxSendDb: number, auxReturnDb: number): void;
