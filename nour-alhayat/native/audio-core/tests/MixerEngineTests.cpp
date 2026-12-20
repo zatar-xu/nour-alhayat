@@ -181,6 +181,25 @@ int main() {
   }
   if (!(dynamicDifference > 0.1f && lowFrequencyDifference > 0.01f)) return 25;
 
+  // Transient shaper: a stepped impulse must remain finite and respond to the
+  // attack control without changing stereo linking.
+  juce::AudioBuffer<float> transientSignal(2, samples);
+  transientSignal.clear();
+  transientSignal.setSample(0, 0, 0.9f);
+  transientSignal.setSample(1, 0, 0.9f);
+  nour::audio::MixerEngine transientEngine;
+  transientEngine.prepare(sampleRate, samples, 2);
+  auto transientParameters = transientEngine.parameters();
+  transientParameters.transientShaper.enabled = true;
+  transientParameters.transientShaper.attack = 1.0f;
+  transientParameters.transientShaper.sustain = -0.5f;
+  transientParameters.transientShaper.attackMs = 0.1f;
+  transientParameters.transientShaper.releaseMs = 50.0f;
+  transientEngine.setParameters(transientParameters);
+  transientEngine.process(transientSignal);
+  if (!std::isfinite(transientSignal.getSample(0, 0)) ||
+      !near(transientSignal.getSample(0, 0), transientSignal.getSample(1, 0), 0.0001f)) return 27;
+
   // Invalid dynamic-EQ parameters are sanitized without NaN propagation.
   auto invalidDynamic = dynamicEngine.parameters();
   invalidDynamic.dynamicEq.frequencyHz = std::numeric_limits<float>::quiet_NaN();

@@ -84,6 +84,8 @@ void MixerEngine::reset() noexcept {
   deEsserEnvelope_ = 0.0f;
   for (auto& filter : dynamicEqFilter_) filter.reset();
   dynamicEqEnvelope_ = 0.0f;
+  transientFastEnvelope_ = 0.0f;
+  transientSlowEnvelope_ = 0.0f;
   auxBuffer_.clear();
   loudnessBuffer_.clear();
   loudnessHighPass_.reset();
@@ -180,6 +182,10 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.dynamicEq.maxReductionDb = clampFinite(parameters_.dynamicEq.maxReductionDb, 0.0f, 24.0f, 12.0f);
   parameters_.dynamicEq.attackMs = clampFinite(parameters_.dynamicEq.attackMs, 0.1f, 1000.0f, 5.0f);
   parameters_.dynamicEq.releaseMs = clampFinite(parameters_.dynamicEq.releaseMs, 1.0f, 3000.0f, 120.0f);
+  parameters_.transientShaper.attack = clampFinite(parameters_.transientShaper.attack, -1.0f, 1.0f, 0.0f);
+  parameters_.transientShaper.sustain = clampFinite(parameters_.transientShaper.sustain, -1.0f, 1.0f, 0.0f);
+  parameters_.transientShaper.attackMs = clampFinite(parameters_.transientShaper.attackMs, 0.1f, 100.0f, 1.0f);
+  parameters_.transientShaper.releaseMs = clampFinite(parameters_.transientShaper.releaseMs, 1.0f, 3000.0f, 80.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -379,6 +385,26 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
         const auto band = bandSamples[static_cast<std::size_t>(channel)];
         buffer.setSample(channel, sample, dry + band * (bandGain - 1.0f));
       }
+    }
+  }
+  if (parameters_.transientShaper.enabled &&
+      (parameters_.transientShaper.attack != 0.0f || parameters_.transientShaper.sustain != 0.0f)) {
+    const auto attackCoefficient = std::exp(-1.0f / (parameters_.transientShaper.attackMs * 0.001f * static_cast<float>(sampleRate_)));
+    const auto releaseCoefficient = std::exp(-1.0f / (parameters_.transientShaper.releaseMs * 0.001f * static_cast<float>(sampleRate_)));
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      float level = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel)
+        level = std::max(level, std::abs(buffer.getSample(channel, sample)));
+      const auto fastCoefficient = level > transientFastEnvelope_ ? attackCoefficient : releaseCoefficient;
+      const auto slowCoefficient = level > transientSlowEnvelope_ ? releaseCoefficient : attackCoefficient;
+      transientFastEnvelope_ = fastCoefficient * transientFastEnvelope_ + (1.0f - fastCoefficient) * level;
+      transientSlowEnvelope_ = slowCoefficient * transientSlowEnvelope_ + (1.0f - slowCoefficient) * level;
+      const auto transient = std::clamp(transientFastEnvelope_ - transientSlowEnvelope_, -1.0f, 1.0f);
+      const auto gainDb = parameters_.transientShaper.attack * transient * 12.0f +
+                          parameters_.transientShaper.sustain * (transientSlowEnvelope_ - transientFastEnvelope_) * 6.0f;
+      const auto gain = juce::Decibels::decibelsToGain(std::clamp(gainDb, -12.0f, 12.0f));
+      for (int channel = 0; channel < numChannels; ++channel)
+        buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gain);
     }
   }
   if (parameters_.modulationMode == 0) {

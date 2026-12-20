@@ -187,6 +187,21 @@ void NativeProfessionalAudio::setDynamicEq(jsi::Runtime&, double sessionId, bool
   engine->setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setTransientShaper(jsi::Runtime&, double sessionId, bool enabled,
+                                                 double attack, double sustain, double attackMs,
+                                                 double releaseMs) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.transientShaper.enabled = enabled;
+  parameters.transientShaper.attack = static_cast<float>(attack);
+  parameters.transientShaper.sustain = static_cast<float>(sustain);
+  parameters.transientShaper.attackMs = static_cast<float>(attackMs);
+  parameters.transientShaper.releaseMs = static_cast<float>(releaseMs);
+  engine->setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDelay(jsi::Runtime&, double sessionId, double timeMs,
                                        double feedback, double mix) {
   std::lock_guard lock(mutex_);

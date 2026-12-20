@@ -70,6 +70,17 @@ struct DynamicEqParameters {
   float releaseMs = 120.0f;
 };
 
+// Bounded transient shaper based on linked fast/slow peak envelopes. It only
+// changes the gain around detected attacks and leaves the sustained signal at
+// unity, which makes it suitable for realtime use without lookahead buffers.
+struct TransientShaperParameters {
+  bool enabled = false;
+  float attack = 0.0f;
+  float sustain = 0.0f;
+  float attackMs = 1.0f;
+  float releaseMs = 80.0f;
+};
+
 struct MixerParameters {
   float inputGainDb = 0.0f;
   float outputGainDb = 0.0f;
@@ -110,6 +121,7 @@ struct MixerParameters {
   MultibandCompressorParameters multibandCompressor{};
   DeEsserParameters deEsser{};
   DynamicEqParameters dynamicEq{};
+  TransientShaperParameters transientShaper{};
   std::array<EqBand, 4> eq{};
 };
 
@@ -168,6 +180,8 @@ class MixerEngine final {
   float deEsserEnvelope_ = 0.0f;
   std::array<Filter, 2> dynamicEqFilter_{};
   float dynamicEqEnvelope_ = 0.0f;
+  float transientFastEnvelope_ = 0.0f;
+  float transientSlowEnvelope_ = 0.0f;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   std::array<juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>, 3> delayTaps_{{
       juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000),
