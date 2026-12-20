@@ -1,4 +1,4 @@
-import { Slot } from 'expo-router';
+import { Stack } from 'expo-router';
 import { Head } from 'expo-router/head';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -41,7 +41,7 @@ export default function WebRootLayout() {
       <SafeAreaProvider>
         <View style={{ flex: 1, backgroundColor: '#0f1720' }}>
           <ThemeProvider>
-            <Slot />
+            <Stack screenOptions={{ headerShown: false }} />
           </ThemeProvider>
         </View>
       </SafeAreaProvider>
