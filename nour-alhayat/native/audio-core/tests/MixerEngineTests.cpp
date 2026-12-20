@@ -1,5 +1,6 @@
 #include "MixerEngine.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -357,7 +358,10 @@ int main() {
     if (!std::isfinite(value) || value < 0.0f) return fail(14);
   bool waveformHasSignal = false;
   for (const auto value : analyzerEngine.waveform()) waveformHasSignal = waveformHasSignal || value > 0.01f;
-  if (!waveformHasSignal) return fail(15);
+  if (!waveformHasSignal) {
+    std::cerr << "waveform max=" << *std::max_element(analyzerEngine.waveform().begin(), analyzerEngine.waveform().end()) << " peak=" << analyzerEngine.lastPeak() << " rms=" << analyzerEngine.lastRms() << "\n";
+    return fail(15);
+  }
   for (const auto& point : analyzerEngine.vectorscope())
     if (!std::isfinite(point[0]) || !std::isfinite(point[1])) return fail(16);
   if (!(analyzerEngine.midRms() > 0.0f && analyzerEngine.sideRms() > 0.0f)) return fail(17);
