@@ -89,10 +89,13 @@ These checks do not substitute for a platform compile or a device test.
   the processed samples back into the same Media3 buffer.
 - JUCE master automation is interpolated in `MixerEngine::process`, not in a JS
   timer. The JS layer submits validated points; the audio callback evaluates them.
-- The native EQ supports 31 bands and six filter families. The app's compact UI
-  remains intentionally four-band until a dedicated curve editor is added.
+- The native EQ supports 31 bands and six filter families. The app exposes a
+  draggable 31-point curve with zoom controls plus the four quick controls.
 - The Mastering workspace exposes limiter ceiling/release, bypass, LUFS-I, LRA,
-  interpolated true-peak estimate, and DSP block timing.
+  an 8x cubic-interpolated true-peak estimate, and DSP block timing.
+- Voice processing now exposes bounded formant-region shifting/presence EQ and
+  adaptive late-tail suppression (de-reverb approximation) through the same
+  JUCE/RNTP PCM path.
 - The routing graph model validates buses, routes, cycles, and topological order.
 
 ## Remaining verification and limitations
@@ -104,6 +107,8 @@ These checks do not substitute for a platform compile or a device test.
   active mixer parameters; it is not the same ExoPlayer decoder object. Device
   validation must cover underruns, route changes, Bluetooth, background playback,
   and long-running sessions.
-- True-peak is an interpolated estimate, not a standards-certified oversampled
-  meter. De-reverb, formant correction, and advanced restoration remain outside
-  the current DSP core and are not presented as implemented.
+- The true-peak meter uses 8x cubic interpolation and is still an estimate, not
+  a standards-certified polyphase oversampled meter. Formant processing is a
+  bounded formant-region filter model, not a phase-vocoder formant shifter;
+  de-reverb is adaptive late-tail suppression, not blind deconvolution. These
+  limits are explicit so the UI does not imply studio-grade restoration.
