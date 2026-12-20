@@ -304,7 +304,13 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
           targetGain *= gateRange;
         }
       }
-      const auto gainCoefficient = targetGain > gateGain_ ? gateAttack : gateRelease;
+      // Use the expander's own time constants when the gate is disabled. The
+      // previous implementation always used the noise-gate release here,
+      // making an expander respond far too slowly and leaving quiet material
+      // above its intended attenuation during short buffers.
+      const auto gainCoefficient = targetGain > gateGain_
+          ? (parameters_.noiseGate.enabled ? gateAttack : expanderAttack)
+          : (parameters_.noiseGate.enabled ? gateRelease : expanderRelease);
       gateGain_ = gainCoefficient * gateGain_ + (1.0f - gainCoefficient) * targetGain;
       for (int channel = 0; channel < numChannels; ++channel)
         buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gateGain_);
