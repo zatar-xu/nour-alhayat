@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { Head } from 'expo-router/head';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -8,8 +8,8 @@ import { ThemeProvider } from '@/providers/ThemeProvider';
 import WebHome from './index.web';
 
 export default function WebRootLayout() {
-  const browserPath = typeof window === 'undefined' ? '/' : window.location.pathname;
-  const isRoot = browserPath === '/' || browserPath.endsWith('/nour-alhayat') || browserPath.endsWith('/nour-alhayat/');
+  const pathname = usePathname();
+  const isRoot = pathname === '/' || pathname === '';
   useEffect(() => {
     const showRuntimeError = (message: string) => {
       const root = document.getElementById('root');
