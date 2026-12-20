@@ -108,6 +108,18 @@ struct AdvancedProcessingParameters {
   float saturationMix = 0.0f;
 };
 
+struct AutomationPoint {
+  float timeMs = 0.0f;
+  float value = 1.0f;
+};
+
+struct MasterAutomation {
+  bool enabled = false;
+  float loopMs = 0.0f;
+  int count = 0;
+  std::array<AutomationPoint, 32> points{};
+};
+
 struct MixerParameters {
   float inputGainDb = 0.0f;
   float outputGainDb = 0.0f;
@@ -151,6 +163,7 @@ struct MixerParameters {
   TransientShaperParameters transientShaper{};
   RestorationParameters restoration{};
   AdvancedProcessingParameters advanced{};
+  MasterAutomation masterAutomation{};
   std::array<EqBand, 31> eq{};
 };
 
@@ -216,6 +229,7 @@ class MixerEngine final {
   float restorationNoiseFloor_ = 0.0f;
   std::array<float, 2> restorationPrevious_{};
   float agcGain_ = 1.0f;
+  double automationSamplePosition_ = 0.0;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   std::array<juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>, 3> delayTaps_{{
       juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear>(48000),

@@ -176,6 +176,7 @@ export default function MixerScreen() {
 
   useEffect(() => {
     void saveAutomation([{ ...automationLane, enabled: automationOn }]);
+    professionalSession.current?.setMasterAutomation(automationLane.points, automationOn, 10000);
   }, [automationLane, automationOn]);
 
   useEffect(() => {

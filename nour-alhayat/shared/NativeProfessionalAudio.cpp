@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <sstream>
 
 namespace facebook::react {
 
@@ -257,6 +258,35 @@ void NativeProfessionalAudio::setAdvancedProcessing(jsi::Runtime&, double sessio
   parameters.advanced.saturationMode = static_cast<int>(saturationMode);
   parameters.advanced.saturationDrive = static_cast<float>(saturationDrive);
   parameters.advanced.saturationMix = static_cast<float>(saturationMix);
+  engine->setParameters(parameters);
+}
+
+void NativeProfessionalAudio::setMasterAutomation(jsi::Runtime&, double sessionId,
+                                                   std::string points, bool enabled, double loopMs) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  parameters.masterAutomation = {};
+  parameters.masterAutomation.enabled = enabled;
+  parameters.masterAutomation.loopMs = std::isfinite(loopMs) ? std::clamp(static_cast<float>(loopMs), 0.0f, 3600000.0f) : 0.0f;
+  std::stringstream stream(points);
+  std::string token;
+  while (std::getline(stream, token, ';') && parameters.masterAutomation.count < 32) {
+    const auto separator = token.find(':');
+    if (separator == std::string::npos) continue;
+    try {
+      const auto time = std::stof(token.substr(0, separator));
+      const auto value = std::stof(token.substr(separator + 1));
+      if (std::isfinite(time) && std::isfinite(value) && time >= 0.0f) {
+        parameters.masterAutomation.points[static_cast<std::size_t>(parameters.masterAutomation.count++)] =
+            {time, std::clamp(value, 0.0f, 1.0f)};
+      }
+    } catch (...) { /* Ignore malformed points; the validated points remain active. */ }
+  }
+  std::sort(parameters.masterAutomation.points.begin(),
+            parameters.masterAutomation.points.begin() + parameters.masterAutomation.count,
+            [](const auto& left, const auto& right) { return left.timeMs < right.timeMs; });
   engine->setParameters(parameters);
 }
 

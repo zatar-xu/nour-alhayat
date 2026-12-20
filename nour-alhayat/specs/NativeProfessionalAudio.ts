@@ -36,6 +36,7 @@ export interface Spec extends TurboModule {
   readonly setTransientShaper: (sessionId: number, enabled: boolean, attack: number, sustain: number, attackMs: number, releaseMs: number) => void;
   readonly setRestoration: (sessionId: number, noiseReduction: boolean, deClick: boolean, deClip: boolean, noiseThresholdDb: number, reductionDb: number, clickThreshold: number, clipCeiling: number) => void;
   readonly setAdvancedProcessing: (sessionId: number, agcEnabled: boolean, agcTargetDb: number, agcMaxGainDb: number, agcAttackMs: number, agcReleaseMs: number, upwardEnabled: boolean, upwardThresholdDb: number, upwardRatio: number, upwardMaxGainDb: number, saturationEnabled: boolean, saturationMode: number, saturationDrive: number, saturationMix: number) => void;
+  readonly setMasterAutomation: (sessionId: number, points: string, enabled: boolean, loopMs: number) => void;
   readonly setDelay: (
     sessionId: number,
     timeMs: number,

@@ -51,6 +51,8 @@ class NativeProfessionalAudio final
                              bool upwardEnabled, double upwardThresholdDb, double upwardRatio,
                              double upwardMaxGainDb, bool saturationEnabled, double saturationMode,
                              double saturationDrive, double saturationMix);
+  void setMasterAutomation(jsi::Runtime& rt, double sessionId, std::string points,
+                           bool enabled, double loopMs);
   void setDelay(jsi::Runtime& rt, double sessionId, double timeMs, double feedback, double mix);
   void setStereoWidth(jsi::Runtime& rt, double sessionId, double width);
   void setReverb(jsi::Runtime& rt, double sessionId, double roomSize, double damping,

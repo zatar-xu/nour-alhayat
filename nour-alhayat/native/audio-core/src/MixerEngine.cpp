@@ -97,6 +97,7 @@ void MixerEngine::reset() noexcept {
   restorationNoiseFloor_ = 0.0f;
   restorationPrevious_.fill(0.0f);
   agcGain_ = 1.0f;
+  automationSamplePosition_ = 0.0;
   auxBuffer_.clear();
   loudnessBuffer_.clear();
   loudnessHighPass_.reset();
@@ -594,6 +595,33 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   // Apply user output gain before the safety limiter.  The previous order
   // allowed a positive output gain to undo the limiter's ceiling.
   outputGain_.process(context);
+
+  if (parameters_.masterAutomation.enabled && parameters_.masterAutomation.count > 0) {
+    const auto& lane = parameters_.masterAutomation;
+    const auto sampleRate = static_cast<float>(sampleRate_);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      auto timeMs = static_cast<float>(automationSamplePosition_ * 1000.0 / sampleRate);
+      if (lane.loopMs > 0.0f) timeMs = std::fmod(timeMs, lane.loopMs);
+      float value = lane.points[0].value;
+      if (timeMs >= lane.points[lane.count - 1].timeMs) value = lane.points[lane.count - 1].value;
+      for (int point = 1; point < lane.count; ++point) {
+        const auto& right = lane.points[static_cast<std::size_t>(point)];
+        const auto& left = lane.points[static_cast<std::size_t>(point - 1)];
+        if (timeMs <= right.timeMs) {
+          const auto span = std::max(0.001f, right.timeMs - left.timeMs);
+          const auto ratio = std::clamp((timeMs - left.timeMs) / span, 0.0f, 1.0f);
+          value = left.value + (right.value - left.value) * ratio;
+          break;
+        }
+      }
+      const auto gain = std::clamp(value, 0.0f, 1.0f);
+      for (int channel = 0; channel < numChannels; ++channel)
+        buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gain);
+      automationSamplePosition_ += 1.0;
+    }
+  } else {
+    automationSamplePosition_ += buffer.getNumSamples();
+  }
 
   if (numChannels >= 2 && parameters_.pan != 0.0f) {
     const auto pan = std::clamp(parameters_.pan, -1.0f, 1.0f);

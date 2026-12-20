@@ -15,6 +15,7 @@ export interface ProfessionalAudioNative {
   setTransientShaper(sessionId: number, enabled: boolean, attack: number, sustain: number, attackMs: number, releaseMs: number): void;
   setRestoration(sessionId: number, noiseReduction: boolean, deClick: boolean, deClip: boolean, noiseThresholdDb: number, reductionDb: number, clickThreshold: number, clipCeiling: number): void;
   setAdvancedProcessing(sessionId: number, agcEnabled: boolean, agcTargetDb: number, agcMaxGainDb: number, agcAttackMs: number, agcReleaseMs: number, upwardEnabled: boolean, upwardThresholdDb: number, upwardRatio: number, upwardMaxGainDb: number, saturationEnabled: boolean, saturationMode: number, saturationDrive: number, saturationMix: number): void;
+  setMasterAutomation(sessionId: number, points: string, enabled: boolean, loopMs: number): void;
   setDelay(sessionId: number, timeMs: number, feedback: number, mix: number): void;
   setStereoWidth(sessionId: number, width: number): void;
   setBusRouting(sessionId: number, auxSendDb: number, auxReturnDb: number): void;
