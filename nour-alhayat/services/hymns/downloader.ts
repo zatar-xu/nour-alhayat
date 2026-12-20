@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HymnVideo } from '@/types/hymn';
+import { recordHymnAsset, touchHymnCacheAsset } from '@/services/storage/hymnManifestStore';
 
 const BACKEND = process.env.EXPO_PUBLIC_HYMNS_API_URL ?? 'http://localhost:3000';
 const VIDEO_DIR = `${FileSystem.documentDirectory}hymns-video/`;
@@ -97,6 +98,9 @@ export async function downloadHymnMedia(video: HymnVideo, onProgress?: (progress
     await FileSystem.deleteAsync(audioUri, { idempotent: true });
     throw error;
   }
+  const [audioInfo, videoInfo] = await Promise.all([FileSystem.getInfoAsync(audioUri), FileSystem.getInfoAsync(videoUri)]);
+  if (audioInfo.exists && (audioInfo.size ?? 0) > 1024) await recordHymnAsset(video.videoId, video.title, { kind: 'audio', uri: audioUri, sizeBytes: audioInfo.size!, createdAt: Date.now(), lastAccessedAt: Date.now() });
+  if (videoInfo.exists && (videoInfo.size ?? 0) > 1024) await recordHymnAsset(video.videoId, video.title, { kind: 'video', uri: videoUri, sizeBytes: videoInfo.size!, createdAt: Date.now(), lastAccessedAt: Date.now() });
   return { audioUri, videoUri };
 }
 
@@ -106,7 +110,11 @@ export async function downloadHymn(video: HymnVideo, type: 'video' | 'audio', on
   await ensureDirectory(directory);
   const localUri = `${directory}${video.videoId}.${extension}`;
   const existing = await FileSystem.getInfoAsync(localUri);
-  if (existing.exists && (existing.size ?? 0) > 1024) { onProgress?.(1); return localUri; }
+  if (existing.exists && (existing.size ?? 0) > 1024) {
+    onProgress?.(1);
+    await touchHymnCacheAsset(video.videoId, type);
+    return localUri;
+  }
   const key = `${type}:${video.videoId}`;
   const running = downloadRequests.get(key);
   if (running) return running;
@@ -114,7 +122,12 @@ export async function downloadHymn(video: HymnVideo, type: 'video' | 'audio', on
   const remoteUrl = `${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=${type}`;
   const request = downloadRemote(remoteUrl, localUri, onProgress);
   downloadRequests.set(key, request);
-  try { return await request; } finally { downloadRequests.delete(key); }
+  try {
+    const uri = await request;
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists && (info.size ?? 0) > 1024) await recordHymnAsset(video.videoId, video.title, { kind: type, uri, sizeBytes: info.size!, createdAt: Date.now(), lastAccessedAt: Date.now() });
+    return uri;
+  } finally { downloadRequests.delete(key); }
 }
 
 export async function isHymnDownloaded(videoId: string, type: 'video' | 'audio'): Promise<boolean> {

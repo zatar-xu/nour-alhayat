@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HymnLyrics, LyricLine, LyricWord } from '@/types/lyrics';
+import { recordHymnLyrics } from '@/services/storage/hymnManifestStore';
 
 const LRCLIB_API = 'https://lrclib.net/api';
 const LYRICS_API = 'https://api.lyrics.ovh/v1';
@@ -145,6 +146,9 @@ export async function getHymnLyrics(input: { videoId: string; title: string; art
     if (whisper) candidates.push({ lyrics: whisper, priority: 75 });
   }
   const best = candidates.sort((a, b) => score(b) - score(a))[0]?.lyrics ?? null;
-  if (best) await AsyncStorage.setItem(cacheKey, JSON.stringify(best));
+  if (best) {
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(best));
+    await recordHymnLyrics(input.videoId, best);
+  }
   return best;
 }
