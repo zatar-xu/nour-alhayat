@@ -6,6 +6,26 @@
 
 namespace facebook::react {
 
+namespace {
+class RealtimeMixerSource final : public juce::AudioSource {
+ public:
+  RealtimeMixerSource(std::unique_ptr<juce::AudioFormatReaderSource> source,
+                      nour::audio::MixerEngine* engine)
+      : source_(std::move(source)), engine_(engine) {}
+  void prepareToPlay(int samplesPerBlockExpected, double sampleRate) override {
+    source_->prepareToPlay(samplesPerBlockExpected, sampleRate);
+  }
+  void releaseResources() override { source_->releaseResources(); }
+  void getNextAudioBlock(const juce::AudioSourceChannelInfo& info) override {
+    source_->getNextAudioBlock(info);
+    if (info.buffer != nullptr && info.startSample == 0) engine_->process(*info.buffer);
+  }
+ private:
+  std::unique_ptr<juce::AudioFormatReaderSource> source_;
+  nour::audio::MixerEngine* engine_;
+};
+}  // namespace
+
 NativeProfessionalAudio::NativeProfessionalAudio(std::shared_ptr<CallInvoker> jsInvoker)
     : NativeProfessionalAudioCxxSpec(std::move(jsInvoker)) {
   formats_.registerBasicFormats();
@@ -209,18 +229,18 @@ void NativeProfessionalAudio::startRealtimeFile(jsi::Runtime&, double sessionId,
   std::lock_guard lock(mutex_);
   if (findSession(sessionId) == nullptr) throw std::invalid_argument("Unknown audio session");
   if (realtimeRunning_) {
-    transport_.stop(); player_.setSource(nullptr); deviceManager_.removeAudioCallback(&player_);
+    player_.setSource(nullptr); deviceManager_.removeAudioCallback(&player_);
     realtimeSource_.reset(); realtimeRunning_ = false;
   }
   auto reader = std::unique_ptr<juce::AudioFormatReader>(formats_.createReaderFor(juce::File(juce::String(inputPath))));
   if (!reader) throw std::runtime_error("Realtime source is not readable");
   const auto error = deviceManager_.initialiseWithDefaultDevices(0, 2);
   if (error.isNotEmpty()) throw std::runtime_error(error.toStdString());
-  realtimeSource_ = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
-  transport_.setSource(realtimeSource_.get(), 0, nullptr, realtimeSource_->getAudioFormatReader()->sampleRate);
-  player_.setSource(&transport_);
+  auto source = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
+  auto* engine = findSession(sessionId);
+  realtimeSource_ = std::make_unique<RealtimeMixerSource>(std::move(source), engine);
+  player_.setSource(realtimeSource_.get());
   deviceManager_.addAudioCallback(&player_);
-  transport_.start();
   realtimeRunning_ = true;
 }
 
@@ -228,10 +248,8 @@ void NativeProfessionalAudio::stopRealtime(jsi::Runtime&, double sessionId) {
   std::lock_guard lock(mutex_);
   if (findSession(sessionId) == nullptr) throw std::invalid_argument("Unknown audio session");
   if (!realtimeRunning_) return;
-  transport_.stop();
   player_.setSource(nullptr);
   deviceManager_.removeAudioCallback(&player_);
-  transport_.setSource(nullptr);
   realtimeSource_.reset();
   deviceManager_.closeAudioDevice();
   realtimeRunning_ = false;

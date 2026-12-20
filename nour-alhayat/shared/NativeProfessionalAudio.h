@@ -50,8 +50,7 @@ class NativeProfessionalAudio final
   juce::AudioFormatManager formats_;
   juce::AudioDeviceManager deviceManager_;
   juce::AudioSourcePlayer player_;
-  juce::AudioTransportSource transport_;
-  std::unique_ptr<juce::AudioFormatReaderSource> realtimeSource_;
+  std::unique_ptr<juce::AudioSource> realtimeSource_;
   bool realtimeRunning_ = false;
 };
 
