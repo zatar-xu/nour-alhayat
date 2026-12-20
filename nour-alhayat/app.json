@@ -58,6 +58,7 @@
         }
       ],
       "./plugins/withAudioEffectsAndroid",
+      "./plugins/withNativeProfessionalAudioIOS",
       "rns-audiomix"
     ],
     "experiments": {
