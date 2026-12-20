@@ -416,7 +416,8 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       }
     }
   }
-  limiter_.process(context);
+  // Apply user output gain before the safety limiter.  The previous order
+  // allowed a positive output gain to undo the limiter's ceiling.
   outputGain_.process(context);
 
   if (numChannels >= 2 && parameters_.pan != 0.0f) {
@@ -441,6 +442,24 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       const auto side = (left[sample] - right[sample]) * 0.5f * width;
       left[sample] = mid + side;
       right[sample] = mid - side;
+    }
+  }
+
+  // Pan/width can increase a channel after the insert chain, so the limiter
+  // must be the final gain stage before metering and analysis.
+  limiter_.process(context);
+
+  // Native callers can supply malformed samples after an upstream decoder or
+  // effect failure.  Keep the real-time callback deterministic and finite,
+  // while enforcing the configured output ceiling as a final hard safety
+  // boundary.  This branch is not the normal limiting path; it is a last
+  // resort for corrupted input/state.
+  const auto safetyCeiling = juce::Decibels::decibelsToGain(parameters_.limiterCeilingDb);
+  for (int channel = 0; channel < numChannels; ++channel) {
+    auto* data = buffer.getWritePointer(channel);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      if (!std::isfinite(data[sample])) data[sample] = 0.0f;
+      else data[sample] = std::clamp(data[sample], -safetyCeiling, safetyCeiling);
     }
   }
 

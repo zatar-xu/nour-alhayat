@@ -194,11 +194,81 @@ int main() {
         tone.setSample(1, sample, value);
       }
       effectsEngine.process(tone);
+      float effectDifference = 0.0f;
       for (int channel = 0; channel < 2; ++channel)
         for (int sample = 0; sample < samples; ++sample)
           if (!std::isfinite(tone.getSample(channel, sample))) return 13;
+
+      // Reverb is an auxiliary effect in the engine. Verify the configured
+      // reverb modes are audible when the auxiliary send is enabled, rather
+      // than merely checking that the mode enum is accepted.
+      effectsParameters.auxSendDb = 0.0f;
+      effectsParameters.auxReturnDb = 0.0f;
+      effectsParameters.reverbWet = 1.0f;
+      effectsParameters.reverbDry = 0.0f;
+      effectsEngine.setParameters(effectsParameters);
+      juce::AudioBuffer<float> reverbImpulse(2, samples);
+      reverbImpulse.clear();
+      reverbImpulse.setSample(0, 0, 0.5f);
+      reverbImpulse.setSample(1, 0, 0.5f);
+      effectsEngine.reset();
+      effectsEngine.process(reverbImpulse);
+      for (int sample = 0; sample < samples; ++sample)
+        effectDifference += std::abs(reverbImpulse.getSample(0, sample));
+      if (!(effectDifference > 0.001f) || !std::isfinite(effectDifference)) return 20;
     }
   }
+
+  // Every modulation mode must alter a deterministic tone when its depth/mix
+  // is enabled. This catches enum-only implementations and stale state.
+  for (int modulationMode = 0; modulationMode <= 3; ++modulationMode) {
+    nour::audio::MixerEngine modulationEngine;
+    modulationEngine.prepare(sampleRate, samples, 2);
+    auto modulationParameters = modulationEngine.parameters();
+    modulationParameters.modulationMode = modulationMode;
+    modulationParameters.modulationRateHz = 3.0f;
+    modulationParameters.modulationDepth = 0.8f;
+    modulationParameters.chorusRateHz = 3.0f;
+    modulationParameters.chorusDepth = 0.8f;
+    modulationParameters.chorusMix = 0.8f;
+    modulationEngine.setParameters(modulationParameters);
+    juce::AudioBuffer<float> modulated(2, samples);
+    float difference = 0.0f;
+    for (int sample = 0; sample < samples; ++sample) {
+      const auto value = static_cast<float>(0.2 * std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * sample / sampleRate));
+      modulated.setSample(0, sample, value);
+      modulated.setSample(1, sample, value);
+    }
+    modulationEngine.process(modulated);
+    for (int sample = 0; sample < samples; ++sample) {
+      difference += std::abs(modulated.getSample(0, sample) -
+                             static_cast<float>(0.2 * std::sin(2.0 * juce::MathConstants<double>::pi * 440.0 * sample / sampleRate)));
+      if (!std::isfinite(modulated.getSample(0, sample)) ||
+          !std::isfinite(modulated.getSample(1, sample))) return 21;
+    }
+    if (!(difference > 0.001f)) return 22;
+  }
+
+  // The final safety boundary must remain effective even when output gain,
+  // pan, and width would otherwise be able to exceed the limiter ceiling.
+  nour::audio::MixerEngine safetyEngine;
+  safetyEngine.prepare(sampleRate, samples, 2);
+  auto safetyParameters = safetyEngine.parameters();
+  safetyParameters.outputGainDb = 24.0f;
+  safetyParameters.limiterCeilingDb = -3.0f;
+  safetyParameters.pan = 0.8f;
+  safetyParameters.stereoWidth = 2.0f;
+  safetyEngine.setParameters(safetyParameters);
+  juce::AudioBuffer<float> safetyBuffer(2, samples);
+  safetyBuffer.clear();
+  safetyBuffer.addSample(0, 0, 2.0f);
+  safetyBuffer.addSample(1, 0, 2.0f);
+  safetyEngine.process(safetyBuffer);
+  const auto ceiling = juce::Decibels::decibelsToGain(-3.0f);
+  for (int channel = 0; channel < 2; ++channel)
+    for (int sample = 0; sample < samples; ++sample)
+      if (!std::isfinite(safetyBuffer.getSample(channel, sample)) ||
+          std::abs(safetyBuffer.getSample(channel, sample)) > ceiling + 0.0001f) return 23;
 
   // Analyzer contract: all values below come from the processed signal, not
   // UI animation. Verify waveform, vectorscope, M/S energy and the rolling
