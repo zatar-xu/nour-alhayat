@@ -87,7 +87,7 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1.52.0
         working-directory: nour-alhayat
       - name: Install Chromium in CI only
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
         working-directory: nour-alhayat
       - name: Run deployed web smoke test
         env:
