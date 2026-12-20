@@ -27,6 +27,7 @@ COPY last-fallback.js .
 COPY pytubefix_fallback.py .
 COPY yt_dlp_runner.py .
 COPY transcribe_whisper.py .
+COPY hymnsearch ./hymnsearch
 COPY entrypoint.sh .
 RUN chmod +x entrypoint.sh
 COPY .env.example .
