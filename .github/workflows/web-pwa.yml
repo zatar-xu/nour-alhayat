@@ -64,7 +64,8 @@ jobs:
 
   runtime-smoke:
     needs: deploy
-    runs-on: ubuntu-latest
+    # Playwright 1.52 does not support the runner's ubuntu26 image yet.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout
