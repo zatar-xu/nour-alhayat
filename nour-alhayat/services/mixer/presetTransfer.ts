@@ -1,19 +1,19 @@
-import type {MixerPreset, MixerScene} from './presets';
+import type {MixerPreset, MixerScene, StoredMixerRecord} from './presets';
+import {PRESET_SCHEMA, PRESET_VERSION, validateMixerRecord} from './presets';
 
-type TransferRecord = {schema: 'nour-mixer'; version: 1; kind: 'preset' | 'scene'; record: MixerPreset | MixerScene};
-
-export function exportMixerPreset(record: MixerPreset | MixerScene, kind: 'preset' | 'scene'): string {
-  const payload: TransferRecord = {schema: 'nour-mixer', version: 1, kind, record};
-  return JSON.stringify(payload, null, 2);
+export type TransferKind = 'preset' | 'scene';
+export type TransferRecord = {schema: typeof PRESET_SCHEMA; version: typeof PRESET_VERSION; kind: TransferKind; record: MixerPreset | MixerScene};
+function assertTransferRecord(record: unknown, kind: TransferKind): asserts record is MixerPreset | MixerScene { const validation = validateMixerRecord(record, kind); if (!validation.valid) throw new Error(`Invalid ${kind} record: ${validation.reason}`); }
+export function exportMixerPreset(record: StoredMixerRecord, kind: TransferKind): string {
+  assertTransferRecord(record, kind);
+  return JSON.stringify({schema: PRESET_SCHEMA, version: PRESET_VERSION, kind, record: JSON.parse(JSON.stringify(record))} satisfies TransferRecord, null, 2);
 }
-
-export function importMixerPreset(raw: string): {kind: 'preset' | 'scene'; record: MixerPreset | MixerScene} {
-  const parsed: unknown = JSON.parse(raw);
-  if (!parsed || typeof parsed !== 'object') throw new Error('Invalid mixer transfer');
+export function importMixerPreset(raw: string): {kind: TransferKind; record: MixerPreset | MixerScene} {
+  if (typeof raw !== 'string' || raw.length > 2_000_000) throw new Error('Invalid mixer transfer input');
+  let parsed: unknown; try { parsed = JSON.parse(raw); } catch { throw new Error('Invalid mixer transfer JSON'); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid mixer transfer');
   const value = parsed as Partial<TransferRecord>;
-  if (value.schema !== 'nour-mixer' || value.version !== 1 || (value.kind !== 'preset' && value.kind !== 'scene')) throw new Error('Unsupported mixer schema');
-  if (!value.record || typeof value.record !== 'object') throw new Error('Missing mixer record');
-  const record = value.record as MixerPreset;
-  if (typeof record.id !== 'string' || typeof record.name !== 'string' || !record.state || !Array.isArray(record.state.channelVolumes)) throw new Error('Corrupted mixer record');
-  return {kind: value.kind, record: value.record};
+  if (value.schema !== PRESET_SCHEMA || value.version !== PRESET_VERSION || (value.kind !== 'preset' && value.kind !== 'scene')) throw new Error('Unsupported mixer schema');
+  assertTransferRecord(value.record, value.kind);
+  return {kind: value.kind, record: JSON.parse(JSON.stringify(value.record)) as MixerPreset | MixerScene};
 }

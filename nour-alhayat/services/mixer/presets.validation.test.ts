@@ -1,0 +1,11 @@
+import {validateMixerRecord, validateMixerState} from './presets';
+const validState = {channelVolumes: [1, 0.5], channelPans: [0, -1], channelMutes: [false, true], channelSolos: [false, false], master: 1, echo: 0, delay: 0, bass: 0, mid: 0, treble: 0, zone1: 1, zone2: 1, micPriority: true};
+if (!validateMixerState(validState).valid) throw new Error('valid state rejected');
+if (validateMixerState({...validState, channelPans: [2, 0]}).valid) throw new Error('out-of-range pan accepted');
+if (validateMixerState({...validState, channelVolumes: [Number.NaN, 0.5]}).valid) throw new Error('non-finite volume accepted');
+if (validateMixerState({...validState, unexpected: 1}).valid) throw new Error('unknown state field accepted');
+const preset = {id: 'preset:test', name: 'Valid', version: 1, updatedAt: 10, state: validState};
+if (!validateMixerRecord(preset, 'preset').valid) throw new Error('valid preset rejected');
+if (validateMixerRecord({...preset, version: 2}, 'preset').valid) throw new Error('unsupported version accepted');
+if (validateMixerRecord({...preset, id: 'bad id'}, 'preset').valid) throw new Error('unsafe id accepted');
+if (validateMixerRecord({...preset, category: 'unexpected'}, 'preset').valid) throw new Error('scene-only field accepted');
