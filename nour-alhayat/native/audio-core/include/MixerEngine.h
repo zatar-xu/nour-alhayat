@@ -15,6 +15,27 @@ struct EqBand {
   bool enabled = false;
 };
 
+// Dynamics controls are intentionally separate from the compressor controls.
+// Both modules are disabled by default so existing MixerParameters keep their
+// previous signal path and callers can opt in without an API migration.
+struct NoiseGateParameters {
+  bool enabled = false;
+  float thresholdDb = -60.0f;
+  float attackMs = 1.0f;
+  float holdMs = 0.0f;
+  float releaseMs = 80.0f;
+  float rangeDb = -80.0f;
+};
+
+struct ExpanderParameters {
+  bool enabled = false;
+  float thresholdDb = -50.0f;
+  float ratio = 2.0f;
+  float attackMs = 1.0f;
+  float releaseMs = 100.0f;
+  float rangeDb = -80.0f;
+};
+
 struct MixerParameters {
   float inputGainDb = 0.0f;
   float outputGainDb = 0.0f;
@@ -40,6 +61,8 @@ struct MixerParameters {
   float auxSendDb = -60.0f;
   float auxReturnDb = 0.0f;
   bool bypass = false;
+  NoiseGateParameters noiseGate{};
+  ExpanderParameters expander{};
   std::array<EqBand, 4> eq{};
 };
 
@@ -81,6 +104,9 @@ class MixerEngine final {
   std::array<Filter, 4> filters_{};
   juce::dsp::Limiter<float> limiter_;
   juce::dsp::Compressor<float> compressor_;
+  float dynamicsEnvelope_ = 0.0f;
+  float gateGain_ = 1.0f;
+  int gateHoldSamples_ = 0;
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine_{48000};
   juce::dsp::Reverb reverb_;
   juce::dsp::Chorus<float> chorus_;

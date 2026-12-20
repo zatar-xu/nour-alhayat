@@ -12,6 +12,7 @@ constexpr float kMinQ = 0.1f;
 constexpr float kMaxQ = 20.0f;
 constexpr float kMinGainDb = -24.0f;
 constexpr float kMaxGainDb = 24.0f;
+constexpr float kMinDynamicsRangeDb = -80.0f;
 }
 
 float MixerEngine::clampFinite(float value, float low, float high, float fallback) noexcept {
@@ -54,6 +55,9 @@ void MixerEngine::reset() noexcept {
   outputGain_.reset();
   limiter_.reset();
   compressor_.reset();
+  dynamicsEnvelope_ = 0.0f;
+  gateGain_ = 1.0f;
+  gateHoldSamples_ = 0;
   delayLine_.reset();
   reverb_.reset();
   chorus_.reset();
@@ -106,6 +110,16 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
   parameters_.chorusMix = clampFinite(parameters_.chorusMix, 0.0f, 1.0f, 0.0f);
   parameters_.auxSendDb = clampFinite(parameters_.auxSendDb, -60.0f, 12.0f, -60.0f);
   parameters_.auxReturnDb = clampFinite(parameters_.auxReturnDb, -60.0f, 12.0f, 0.0f);
+  parameters_.noiseGate.thresholdDb = clampFinite(parameters_.noiseGate.thresholdDb, -100.0f, 0.0f, -60.0f);
+  parameters_.noiseGate.attackMs = clampFinite(parameters_.noiseGate.attackMs, 0.01f, 2000.0f, 1.0f);
+  parameters_.noiseGate.holdMs = clampFinite(parameters_.noiseGate.holdMs, 0.0f, 5000.0f, 0.0f);
+  parameters_.noiseGate.releaseMs = clampFinite(parameters_.noiseGate.releaseMs, 0.01f, 5000.0f, 80.0f);
+  parameters_.noiseGate.rangeDb = clampFinite(parameters_.noiseGate.rangeDb, kMinDynamicsRangeDb, 0.0f, -80.0f);
+  parameters_.expander.thresholdDb = clampFinite(parameters_.expander.thresholdDb, -100.0f, 0.0f, -50.0f);
+  parameters_.expander.ratio = clampFinite(parameters_.expander.ratio, 1.0f, 20.0f, 2.0f);
+  parameters_.expander.attackMs = clampFinite(parameters_.expander.attackMs, 0.01f, 2000.0f, 1.0f);
+  parameters_.expander.releaseMs = clampFinite(parameters_.expander.releaseMs, 0.01f, 5000.0f, 100.0f);
+  parameters_.expander.rangeDb = clampFinite(parameters_.expander.rangeDb, kMinDynamicsRangeDb, 0.0f, -80.0f);
   for (auto& band : parameters_.eq) {
     band.frequencyHz = clampFinite(band.frequencyHz, kMinFrequency,
                                    static_cast<float>(sampleRate_ * 0.49), 1000.0f);
@@ -149,6 +163,59 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   juce::dsp::ProcessContextReplacing<float> context(block);
   context.isBypassed = false;
   inputGain_.process(context);
+
+  // A linked envelope keeps stereo channels from shifting independently. The
+  // detector and gain smoothing are sample based and allocation free, making
+  // this safe to run from the audio callback.
+  if (parameters_.noiseGate.enabled || parameters_.expander.enabled) {
+    const auto gateAttack = std::exp(-1.0f / (parameters_.noiseGate.attackMs * 0.001f *
+                                               static_cast<float>(sampleRate_)));
+    const auto gateRelease = std::exp(-1.0f / (parameters_.noiseGate.releaseMs * 0.001f *
+                                                static_cast<float>(sampleRate_)));
+    const auto expanderAttack = std::exp(-1.0f / (parameters_.expander.attackMs * 0.001f *
+                                                   static_cast<float>(sampleRate_)));
+    const auto expanderRelease = std::exp(-1.0f / (parameters_.expander.releaseMs * 0.001f *
+                                                    static_cast<float>(sampleRate_)));
+    const auto holdSamples = static_cast<int>(parameters_.noiseGate.holdMs * 0.001f * sampleRate_);
+    const auto gateRange = juce::Decibels::decibelsToGain(parameters_.noiseGate.rangeDb);
+
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      float level = 0.0f;
+      for (int channel = 0; channel < numChannels; ++channel)
+        level = std::max(level, std::abs(buffer.getSample(channel, sample)));
+      const auto detector = std::min(level, 1.0f);
+      const auto detectorCoefficient = detector > dynamicsEnvelope_ ?
+          (parameters_.noiseGate.enabled ? gateAttack : expanderAttack) :
+          (parameters_.noiseGate.enabled ? gateRelease : expanderRelease);
+      dynamicsEnvelope_ = detectorCoefficient * dynamicsEnvelope_ +
+                          (1.0f - detectorCoefficient) * detector;
+      const auto levelDb = juce::Decibels::gainToDecibels(std::max(dynamicsEnvelope_, 1.0e-8f));
+
+      float targetGain = 1.0f;
+      if (parameters_.expander.enabled && levelDb < parameters_.expander.thresholdDb) {
+        const auto expansionDb = std::max(parameters_.expander.rangeDb,
+                                          (levelDb - parameters_.expander.thresholdDb) *
+                                              (parameters_.expander.ratio - 1.0f));
+        targetGain *= juce::Decibels::decibelsToGain(expansionDb);
+      }
+      if (parameters_.noiseGate.enabled) {
+        if (levelDb >= parameters_.noiseGate.thresholdDb) {
+          gateHoldSamples_ = holdSamples;
+          targetGain *= 1.0f;
+        } else if (gateHoldSamples_ > 0) {
+          --gateHoldSamples_;
+          targetGain *= 1.0f;
+        } else {
+          targetGain *= gateRange;
+        }
+      }
+      const auto gainCoefficient = targetGain > gateGain_ ? gateAttack : gateRelease;
+      gateGain_ = gainCoefficient * gateGain_ + (1.0f - gainCoefficient) * targetGain;
+      for (int channel = 0; channel < numChannels; ++channel)
+        buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gateGain_);
+    }
+  }
+
   // Capture a post-input-gain copy for the auxiliary bus before inserts.
   const auto auxChannels = std::min(auxBuffer_.getNumChannels(), numChannels);
   for (int channel = 0; channel < auxChannels; ++channel)
