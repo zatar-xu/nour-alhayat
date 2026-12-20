@@ -19,8 +19,9 @@ import { HymnLyrics } from '@/types/lyrics';
 import { HymnVideo } from '@/types/hymn';
 import { LyricsBottomSheet } from '@/components/player/LyricsBottomSheet';
 import { getLocalHymnProgress, pauseLocalHymn, playLocalHymn, resumeLocalHymn, seekLocalHymn, stopLocalHymn } from '@/services/hymns/effectsPlayer';
+import { clearHymnPlaybackPosition, loadHymnPlaybackPosition, saveHymnPlaybackPosition } from '@/services/hymns/playbackStore';
+import { touchHymnCacheAsset } from '@/services/storage/hymnManifestStore';
 
-const POSITION_PREFIX = 'hymn-position:';
 const VISUAL_MODE_PREFIX = 'hymn-visual-mode:';
 const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
@@ -77,6 +78,7 @@ export default function HymnPlayer() {
     }
     const start = async () => {
       if (localEffects) {
+        if (videoId) void touchHymnCacheAsset(videoId, 'audio');
         await playLocalHymn(sourceUri, resumeAtRef.current);
       } else {
         TrackPlayer.setupPlayer({});
@@ -91,6 +93,7 @@ export default function HymnPlayer() {
     const timer = setInterval(() => {
       const snapshot = localEffects ? getLocalHymnProgress() : TrackPlayer.getProgress();
       setCurrent(snapshot.position);
+      if (videoId) void saveHymnPlaybackPosition(videoId, snapshot.position, snapshot.duration);
       if (snapshot.duration > 0 && duration !== snapshot.duration) { setDuration(snapshot.duration); void loadLyrics(snapshot.duration); }
       if (snapshot.duration > 0 && snapshot.position >= snapshot.duration - 0.3) void playNext();
       const isPlaying = localEffects ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
@@ -125,10 +128,10 @@ export default function HymnPlayer() {
             .catch(() => undefined);
         }
       }
-      const [hasVideoFile, hasAudioFile, savedPosition, savedVisualMode] = await Promise.all([isHymnDownloaded(videoId, 'video'), isHymnDownloaded(videoId, 'audio'), AsyncStorage.getItem(`${POSITION_PREFIX}${videoId}`), AsyncStorage.getItem(`${VISUAL_MODE_PREFIX}${videoId}`)]);
+      const [hasVideoFile, hasAudioFile, savedPosition, savedVisualMode] = await Promise.all([isHymnDownloaded(videoId, 'video'), isHymnDownloaded(videoId, 'audio'), loadHymnPlaybackPosition(videoId), AsyncStorage.getItem(`${VISUAL_MODE_PREFIX}${videoId}`)]);
       if (!active) return;
       setDownloaded(hasVideoFile && hasAudioFile);
-      if (savedPosition) { const position = Number(savedPosition); resumeAtRef.current = Number.isFinite(position) ? position : 0; setResumeAt(resumeAtRef.current); }
+      if (savedPosition) { resumeAtRef.current = savedPosition.positionSeconds; setResumeAt(resumeAtRef.current); }
       const preferredMode = savedVisualMode === 'image' ? 'image' : 'video';
       setVisualMode(preferredMode);
       if (hasAudioFile) setSourceUri(`${FileSystem.documentDirectory}hymns-audio/${videoId}.mp3`);
@@ -185,7 +188,7 @@ export default function HymnPlayer() {
     setCurrent(position);
     if (videoId && position > 0 && Math.abs(position - lastPersistedPositionRef.current) >= 2) {
       lastPersistedPositionRef.current = position;
-      void AsyncStorage.setItem(`${POSITION_PREFIX}${videoId}`, String(position));
+      void saveHymnPlaybackPosition(videoId, position, duration);
     }
   };
 
@@ -316,7 +319,7 @@ export default function HymnPlayer() {
     </View>
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', width: '100%' }}>
       <View style={{ position: 'relative', width: '100%' }}>
-        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted={false} rate={rate} resizeMode="contain" progressUpdateInterval={250} onLoad={({ duration: loadedDuration }) => { setDuration(loadedDuration); void loadLyrics(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => savePosition(currentTime)} onEnd={() => { void AsyncStorage.removeItem(`${POSITION_PREFIX}${videoId}`); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); setPaused(false); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
+        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted={false} rate={rate} resizeMode="contain" progressUpdateInterval={250} onLoad={({ duration: loadedDuration }) => { if (videoId && visualUri.startsWith('file://')) void touchHymnCacheAsset(videoId, 'video'); setDuration(loadedDuration); void loadLyrics(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => savePosition(currentTime)} onEnd={() => { if (videoId) void clearHymnPlaybackPosition(videoId); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); setPaused(false); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
         {visualMode === 'video' && visualUri && !visualError && <Pressable accessibilityRole="button" accessibilityLabel="ملء الشاشة" onPress={() => { visualVideoRef.current?.presentFullscreenPlayer(); }} style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: 'rgba(0,0,0,.65)', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 }}><AppText variant="caption" style={{ color: '#FFF' }}>ملء الشاشة</AppText></Pressable>}
       </View>
     </View>

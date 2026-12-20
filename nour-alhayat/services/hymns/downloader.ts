@@ -11,6 +11,7 @@ const streamMemoryCache = new Map<string, { url: string; expiresAt: number }>();
 const streamRequests = new Map<string, Promise<string>>();
 const streamCacheKey = (videoId: string) => `@nour/hymns/stream-url/${videoId}`;
 const downloadRequests = new Map<string, Promise<string>>();
+const mediaRequests = new Map<string, Promise<{ audioUri: string; videoUri: string }>>();
 
 export function getHymnProxyStreamUrl(videoId: string, type: 'audio' | 'video' = 'audio'): string {
   const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
@@ -87,6 +88,15 @@ async function downloadRemote(remoteUrl: string, localUri: string, onProgress?: 
 }
 
 export async function downloadHymnMedia(video: HymnVideo, onProgress?: (progress: number) => void): Promise<{ audioUri: string; videoUri: string }> {
+  const key = `media:${video.videoId}`;
+  const running = mediaRequests.get(key);
+  if (running) return running;
+  const request = downloadHymnMediaOnce(video, onProgress);
+  mediaRequests.set(key, request);
+  try { return await request; } finally { mediaRequests.delete(key); }
+}
+
+async function downloadHymnMediaOnce(video: HymnVideo, onProgress?: (progress: number) => void): Promise<{ audioUri: string; videoUri: string }> {
   await Promise.all([ensureDirectory(VIDEO_DIR), ensureDirectory(AUDIO_DIR)]);
   const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
   const audioUri = `${AUDIO_DIR}${video.videoId}.mp3`;
