@@ -39,12 +39,12 @@ function WorkspaceTabs({ active, onSelect }: { active: MixerWorkspace; onSelect:
     ['routing', 'Routing', 'git-network-outline'],
     ['transport', 'Transport', 'play-circle-outline'],
   ];
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row-reverse', gap: 8, paddingVertical: 4 }}>
+  return <View accessibilityRole="tablist" style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, paddingVertical: 4 }}>
     {tabs.map(([key, label, icon]) => <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: active === key }} accessibilityLabel={`فتح مساحة ${label}`} onPress={() => onSelect(key)} style={{ minHeight: 44, minWidth: 86, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: active === key ? theme.colors.primary : theme.colors.border, backgroundColor: active === key ? theme.colors.primary : theme.colors.surface, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
       <Ionicons name={icon} size={16} color={active === key ? theme.colors.surface : theme.colors.textSecondary} />
       <AppText variant="caption" style={{ color: active === key ? theme.colors.surface : theme.colors.textSecondary }}>{label}</AppText>
     </Pressable>)}
-  </ScrollView>;
+  </View>;
 }
 
 function Slider({ value, onChange, width = 220, label = 'مستوى التحكم' }: SliderProps & { label?: string }) {

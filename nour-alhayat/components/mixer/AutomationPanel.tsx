@@ -39,19 +39,23 @@ function AutomationPanel({ lane, enabled, onToggle, onChange }: AutomationPanelP
       </View>
       <View style={{ marginTop: 14, gap: 8 }}>
         {lane.points.map((point: AutomationPoint, index: number) => (
-          <View key={`${point.timeMs}-${index}`} style={{ minHeight: 56, paddingHorizontal: 10, borderRadius: 12, backgroundColor: theme.colors.surfaceElevated, flexDirection: 'row-reverse', alignItems: 'center', gap: 10 }}>
-            <View style={{ width: 48, alignItems: 'center' }}>
+          <View key={`${point.timeMs}-${index}`} style={{ minHeight: 92, padding: 10, borderRadius: 12, backgroundColor: theme.colors.surfaceElevated, gap: 8 }}>
+            <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+              <View style={{ width: 48, alignItems: 'center' }}>
               <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: enabled ? '#22C55E' : theme.colors.textTertiary }} />
               <AppText variant="caption" color="tertiary">{formatTime(point.timeMs)}</AppText>
-            </View>
-            <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: theme.colors.border, overflow: 'hidden' }}>
+              </View>
+              <View accessibilityLabel={`قيمة النقطة ${index + 1} ${Math.round(point.value * 100)} بالمئة`} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: theme.colors.border, overflow: 'hidden' }}>
               <View style={{ height: '100%', width: `${point.value * 100}%`, backgroundColor: enabled ? '#22C55E' : theme.colors.textTertiary }} />
+              </View>
+              <AppText variant="caption" style={{ width: 42, textAlign: 'center' }}>{Math.round(point.value * 100)}%</AppText>
             </View>
-            <AppText variant="caption" style={{ width: 42, textAlign: 'center' }}>{Math.round(point.value * 100)}%</AppText>
-            <Pressable accessibilityRole="button" accessibilityLabel={`خفض النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, {value: point.value - 0.05})} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="remove-circle-outline" size={22} color={theme.colors.textSecondary} /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`رفع النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, {value: point.value + 0.05})} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="add-circle-outline" size={22} color={theme.colors.primary} /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`تقديم النقطة ${index + 1} نصف ثانية`} hitSlop={8} onPress={() => updatePoint(index, {timeMs: point.timeMs + 500})} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="arrow-forward-circle-outline" size={22} color={theme.colors.primary} /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`حذف النقطة ${index + 1}`} hitSlop={8} disabled={lane.points.length <= 1} onPress={() => onChange(removeAutomationPoint(lane, index))} style={{ minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center', opacity: lane.points.length <= 1 ? 0.35 : 1 }}><Ionicons name="trash-outline" size={20} color="#EF4444" /></Pressable>
+            <View style={{ flexDirection: 'row-reverse', justifyContent: 'flex-start', gap: 4 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`خفض النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, {value: point.value - 0.05})} style={{ minWidth: 40, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="remove-circle-outline" size={22} color={theme.colors.textSecondary} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`رفع النقطة ${index + 1}`} hitSlop={8} onPress={() => updatePoint(index, {value: point.value + 0.05})} style={{ minWidth: 40, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="add-circle-outline" size={22} color={theme.colors.primary} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`تقديم النقطة ${index + 1} نصف ثانية`} hitSlop={8} onPress={() => updatePoint(index, {timeMs: point.timeMs + 500})} style={{ minWidth: 40, minHeight: 36, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="arrow-forward-circle-outline" size={22} color={theme.colors.primary} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`حذف النقطة ${index + 1}`} hitSlop={8} disabled={lane.points.length <= 1} onPress={() => onChange(removeAutomationPoint(lane, index))} style={{ minWidth: 40, minHeight: 36, alignItems: 'center', justifyContent: 'center', opacity: lane.points.length <= 1 ? 0.35 : 1 }}><Ionicons name="trash-outline" size={20} color="#EF4444" /></Pressable>
+            </View>
           </View>
         ))}
       </View>
