@@ -45,7 +45,7 @@ export function validateMixerRecord(value: unknown, kind?: 'preset' | 'scene'): 
   if (typeof value.id !== 'string' || !/^[a-zA-Z0-9._:-]{1,120}$/.test(value.id)) return {valid: false, reason: 'invalid record id'};
   if (typeof value.name !== 'string' || value.name.trim().length < 1 || value.name.length > 160) return {valid: false, reason: 'invalid record name'};
   if (value.version !== PRESET_VERSION) return {valid: false, reason: 'unsupported record version'};
-  if (!Number.isSafeInteger(value.updatedAt) || value.updatedAt < 0) return {valid: false, reason: 'invalid updatedAt'};
+  if (typeof value.updatedAt !== 'number' || !Number.isSafeInteger(value.updatedAt) || value.updatedAt < 0) return {valid: false, reason: 'invalid updatedAt'};
   const stateResult = validateMixerState(value.state);
   if (!stateResult.valid) return stateResult;
   if (kind === 'scene' && value.category !== undefined && (typeof value.category !== 'string' || value.category.length > 80)) return {valid: false, reason: 'invalid scene category'};

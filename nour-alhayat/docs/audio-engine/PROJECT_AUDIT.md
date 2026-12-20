@@ -1,118 +1,165 @@
 # Project audit — Nour Al-Hayat audio architecture
 
 Date: 2026-12-20
+Scope: current repository snapshot in `/tmp/nour-fix/nour-alhayat`
 
 ## Executive result
 
-The app is an Expo SDK 58 / React Native 0.88.2 application using the New
-Architecture. The existing playback contract is owned by `@rntp/player` and
-the hymn A/B remix path is owned by `react-native-audio-effects`. There is no
-JUCE module, C++ DSP target, or PCM bridge in the repository today.
+The repository now contains a JUCE-backed C++ DSP core, deterministic native
+unit tests, and a React Native New Architecture TurboModule surface. The JUCE
+source itself is fetched at build time by `scripts/fetch-juce.sh`; it is not
+committed to the repository. The root repository workflow
+`.github/workflows/juce-toolchain.yml` fetches the pinned JUCE source, builds the
+core, and runs CTest successfully.
 
-The first safe JUCE milestone is a shared, headless C++ DSP/session core with
-an Expo native-module adapter. It must not claim to process arbitrary
-`@rntp/player` output until a native decoded-buffer source adapter exists.
-Existing playback remains the fallback during the migration.
+The implementation is a tested native vertical slice, not a complete
+professional DAW. Android and iOS physical-device tests remain deferred. The
+iOS provider is a scaffold and the Android native build configuration still
+needs a platform build verification pass before the native module can be
+called production-ready.
 
 ## 1. Stack discovered
 
-- Package manager: npm (`package-lock.json` present).
+- Package manager: npm (`package-lock.json` is present).
 - UI: React 19.3.0, React Native 0.88.2, Expo `~58.1.4`, Expo Router `~58.1.1`.
 - TypeScript: `~6.0.3`, path alias `@/*`.
-- Android: generated Gradle project, Kotlin `MainActivity`, C++ build files are
-  not currently part of the app engine.
-- Web: Expo Metro static output and PWA service worker.
-- State: local React state, Zustand stores, AsyncStorage persistence, local
-  filesystem media cache.
+- Playback owner: `@rntp/player` for the application media session.
+- Existing native audio packages: `react-native-audio-api`,
+  `react-native-audio-effects`, and `rns-audiomix`.
+- Native extension: React Native New Architecture C++ TurboModule spec in
+  `specs/NativeProfessionalAudio.ts`.
+- Native DSP: C++17 JUCE core in `native/audio-core`.
+- Android: generated Gradle project with an external CMake native target.
+- Web: Expo Metro static output/PWA configuration.
+- State and persistence: React state/Zustand plus AsyncStorage and Expo
+  document-directory media files.
 
-## 2. Audio implementation
+## 2. Current JUCE/C++ implementation
 
-### Main playback
+`native/audio-core/CMakeLists.txt` builds `nour_audio_core` and two CTest
+executables:
 
-`@rntp/player` is initialized in `index.js` and used by
-`components/player/AudioPlayerBar.tsx`, `services/hymns/effectsPlayer.ts`, and
-the hymn player. It provides media-session transport, background playback,
-seeking, repeat, speed and local/remote URI playback.
+- `nour_audio_core_tests`
+- `nour_offline_renderer_tests`
 
-### Hymn A/B remix
+The core currently provides:
 
-`services/hymns/remixEngine.ts` uses `react-native-audio-effects` to load local
-files, create per-deck effects, play/pause/seek, apply an equal-power
-crossfader and expose real native effects. `services/hymns/remixExport.ts`
-uses `rns-audiomix` for local export.
+- input/output gain and equal-power pan;
+- four configurable peak-EQ bands;
+- compressor, limiter, optional noise gate, and optional expander;
+- delay line;
+- JUCE reverb and chorus;
+- stereo width;
+- an auxiliary send/return path;
+- FFT spectrum and spectrogram buffers;
+- RMS, sample peak, clipping, stereo correlation;
+- K-weighted momentary loudness and gated integrated loudness;
+- an interpolated true-peak safety estimate (`truePeakApprox`), explicitly not
+  a standards-complete true-peak meter;
+- offline WAV rendering through `OfflineRenderer`.
 
-### Live input mixer
+JUCE is pinned by `scripts/fetch-juce.sh` to version 8.0.8 with SHA-256
+`08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152`.
 
-`services/mixer/engine.ts` uses `react-native-audio-api` for microphone input,
-gain/pan, biquad EQ, delay/echo, analyser and recording. Its current graph is
-microphone-oriented and is not a sink for the TrackPlayer decoded stream.
+## 3. Native bridge and playback integration
 
-### UI
+The C++ TurboModule implementation is in `shared/NativeProfessionalAudio.cpp`
+and is declared by `shared/NativeProfessionalAudio.h`. It exposes session
+lifecycle, core parameters, EQ, dynamics, delay, width, reverb, chorus, bus
+routing, meters, spectrum, mastering metrics, spectrogram, offline rendering,
+and local-file realtime playback.
 
-`app/(tabs)/mixer.tsx` is the current mixer surface. It contains A/B deck
-selection, crossfader, native effect buttons, transport controls, live input
-controls, meters and persisted state. It is a single screen and should be
-split into modules before a large professional console is added.
+The realtime source is a local audio file wrapped by a JUCE `AudioSource`; the
+source is routed through `MixerEngine::process` before the JUCE audio device
+output. `services/mixer/professionalEngine.ts` is the JS session wrapper.
 
-## 3. Native configuration
+The mixer downloads a remote hymn to the Expo document-directory cache before
+asking the native engine to start the local file. This is not a decoded-PCM
+bridge from TrackPlayer. Bible, Agpeya, and ordinary TrackPlayer playback still
+remain owned by the existing playback stack and are not automatically routed
+through the JUCE graph.
 
-- `app.json` enables `react-native-audio-api`, `rns-audiomix`, background audio,
-  microphone and foreground-service permissions.
-- `plugins/withAudioEffectsAndroid.js` customizes the native audio-effects
-  integration.
-- `index.js` registers the headless TrackPlayer playback session.
-- There is no Expo Module for a shared C++ engine and no JUCE dependency.
+## 4. Current mixer/UI integration
 
-## 4. Storage and navigation
+`app/(tabs)/mixer.tsx` currently contains the existing mixer surface plus:
 
-- Bible and Agpeya reference data are bundled JSON files under `data/`.
-- Hymn audio/video is stored under the Expo document directory.
-- Mixer state is versioned in `services/mixer/persistence.ts`.
-- Navigation is Expo Router under `app/`.
+- ProfessionalMixerSession creation and parameter application;
+- live spectrum, spectrogram, and mastering-metric display;
+- local-file JUCE realtime start/stop controls;
+- routing controls for auxiliary send/return and stereo width;
+- versioned preset save/share flow;
+- a basic master automation lane with persisted automation and an `AUTO`
+  toggle.
 
-## 5. Current strengths
+Presets, preset transfer validation, automation persistence/evaluation, and
+routing-loop validation are implemented in `services/mixer`.
 
-- Background TrackPlayer lifecycle exists.
-- Offline hymn files and local playback exist.
-- A/B local-file effects are native and real.
-- Persistent mixer state has validation and corruption fallback.
-- TypeScript compilation and Expo config checks are available.
+## 5. CI evidence
 
-## 6. Current gaps
+The root GitHub Actions workflow `JUCE native toolchain` completed successfully
+for commit `89d2a7e` at:
 
-- No shared native PCM graph connects Bible/Agpeya/TrackPlayer to JUCE.
-- No C++ DSP core or native bridge exists.
-- No native unit-test target exists.
-- The current live analyzer is microphone-only.
-- Export is implemented by an existing native mix package, not a shared engine
-  offline renderer.
-- There is no formal preset/session schema beyond the current simple scene data.
+- https://github.com/zatar-xu/nour-alhayat/actions/runs/50602561235
 
-## 7. Integration risks
+That workflow fetches JUCE, configures CMake/Ninja, builds the native core, and
+runs CTest. The successful workflow is evidence for the C++ core tests only; it
+is not evidence of an Android or iOS device build.
 
-1. TrackPlayer does not expose decoded PCM to JavaScript; sending samples over
-   the bridge would violate real-time constraints.
-2. JUCE Android integration must be validated against the selected JUCE release;
-   a CMake-only assumption is unsafe for an Expo-generated project.
-3. Adding a second output backend can create duplicate audio or competing audio
-   focus sessions.
-4. Native modules require an EAS/dev build; Expo Go is not a target runtime.
-5. Android and iOS audio-session interruptions need platform adapters.
+## 6. Existing strengths
 
-## 8. Recommended migration
+- JUCE source acquisition is pinned and hash-checked.
+- DSP code is separated from the React UI.
+- Native tests are deterministic and run in CI.
+- Offline WAV rendering has a dedicated test target.
+- Realtime local-file playback passes through the JUCE processing graph.
+- Preset transfer and routing validation have focused JS tests.
+- Existing TrackPlayer background/offline playback remains the application
+  fallback rather than being replaced by a second global playback session.
 
-1. Keep TrackPlayer as the application playback owner.
-2. Add a headless JUCE DSP/session core with no UI dependencies.
-3. Expose it through an Expo native module with commands and meter events.
-4. Integrate local hymn files first as a proof-of-concept source.
-5. Add a native decoded-buffer adapter only where the playback source can
-   actually provide PCM.
-6. Switch one controlled playback path at a time, with TrackPlayer fallback.
-7. Add native tests and release-build verification before changing defaults.
+## 7. Current limitations and risks
 
-## 9. Acceptance gate for the next phase
+1. There is no native decoded-PCM adapter from TrackPlayer, Bible playback, or
+   Agpeya playback into JUCE.
+2. The C++ engine implements a useful vertical slice, not all features listed
+   in the original mixer brief. It does not currently include a full
+   configurable parametric/graphic EQ studio, multiband dynamics, restoration
+   suite, complete bus graph, automation editor, or full mastering workspace.
+3. `truePeakApprox` is an interpolated estimate, not a claim of standards-grade
+   true-peak compliance.
+4. The Android CMake target references the fetched JUCE tree and must be built
+   in the Android/NDK environment; this has not been validated on a physical
+   device in the current state. The native Android configuration also needs a
+   clean platform build check before release claims are made.
+5. The iOS TurboModule provider exists as a scaffold, but the iOS project,
+   JUCE target linkage, AVAudioSession integration, and background-audio
+   validation are not complete.
+6. Device route changes, interruptions, Bluetooth/USB output, latency,
+   underruns, CPU, memory, and battery behavior have not been measured on real
+   devices.
+7. A remote hymn still has a network/cache cold start; the repository contains
+   no verified guarantee that first audio and lyrics appear within two seconds.
+8. Real-time effects are currently controlled through the native session API;
+   some advanced UI controls described in the original brief do not yet have a
+   corresponding DSP implementation.
 
-Do not claim the JUCE engine is integrated until a native vertical slice proves:
-initialization, one local source, real playback, volume control, output, and
-cleanup on the available platform. The current repository audit is complete;
-that vertical slice is the next implementation gate.
+## 8. Deferred validation
+
+The following are intentionally deferred:
+
+- Android physical-device smoke test;
+- iOS physical-device smoke test;
+- Android release APK validation after the latest native changes;
+- iOS Xcode/Archive validation;
+- Bluetooth, wired-headset, USB-interface, interruption, and route-change
+  tests;
+- long-running playback, underrun, thermal, battery, and memory tests.
+
+## 9. Next engineering gates
+
+1. Run a clean Android CMake/Gradle build with the pinned JUCE checkout and
+   resolve any platform linkage issues.
+2. Complete the iOS native target and AVAudioSession adapter.
+3. Add a native decoded-source adapter only where the playback backend exposes
+   decoded buffers; otherwise retain the local-file JUCE path and fallback.
+4. Add measured device and release evidence before enabling JUCE as a default
+   playback owner.
