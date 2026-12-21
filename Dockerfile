@@ -29,6 +29,7 @@ COPY nour-alhayat/backend/lyricsRuntime.js .
 COPY nour-alhayat/backend/pytubefix_fallback.py .
 COPY nour-alhayat/backend/yt_dlp_runner.py .
 COPY nour-alhayat/backend/transcribe_whisper.py .
+COPY nour-alhayat/backend/audioWorkers ./audioWorkers
 COPY nour-alhayat/backend/hymnsearch ./hymnsearch
 COPY nour-alhayat/backend/entrypoint.sh .
 RUN chmod +x entrypoint.sh
