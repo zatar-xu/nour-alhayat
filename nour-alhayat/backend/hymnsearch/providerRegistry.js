@@ -125,10 +125,15 @@ function createCopticSourceProvider({ id, baseUrl, allowedHost, fetchImpl = fetc
       .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
       .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
       .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
-    const queryTokens = normalizeText(query).split(/\s+/).filter((token) => token.length > 2);
+    const queryTokens = normalizeText(query).split(/\s+/).filter((token) => token.length > 2 && !['ترنيمة', 'ترانيم', 'hymn', 'hymns', 'lyrics', 'song'].includes(token));
     const lines = text.split(/\n+/).map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => line.length >= 3 && line.length <= 240);
-    const matched = lines.filter((line) => queryTokens.length === 0 || queryTokens.some((token) => normalizeText(line).includes(token)));
-    const lyricLines = (matched.length >= 3 ? matched : lines.filter((line) => /[\u0600-\u06ffⲀ-⳿]/u.test(line))).slice(0, 120);
+    const normalizedPage = normalizeText(text);
+    // A catalog/index page is not lyrics. Require the searched title tokens to
+    // occur in the fetched page before extracting any text from it.
+    if (queryTokens.length < 2 || !queryTokens.every((token) => normalizedPage.includes(token))) return [];
+    const matched = lines.filter((line) => queryTokens.some((token) => normalizeText(line).includes(token)));
+    const start = Math.max(0, lines.indexOf(matched[0]) - 1);
+    const lyricLines = (matched.length >= 3 ? lines.slice(start, start + 120) : []).filter((line) => /[\u0600-\u06ffⲀ-⳿]/u.test(line));
     if (lyricLines.length < 3) return [];
     const plainLyrics = lyricLines.join('\n');
     return [{ id: `${id}:${canonicalUrl(url)}`, title: query, description: 'Coptic source page', language: detectLanguage(plainLyrics), lyrics: { source: id, synced: false, wordSynced: false, plainLyrics }, synchronized: false, source: { provider: id, url, attribution: `Configured Coptic source (${allowedHost})` } }];
