@@ -15,12 +15,19 @@ import sys
 
 path = Path(sys.argv[1])
 text = path.read_text()
+unused_marker = 'static void JNICALL juce_JavainitialiseJUCE'
+unused_start = text.find(unused_marker)
+if unused_start >= 0:
+    unused_end = text.find('//==============================================================================', unused_start)
+    if unused_end < 0:
+        raise SystemExit(f'JUCE initialise helper terminator not found in {path}')
+    text = text[:unused_start] + text[unused_end:]
+
 start_marker = 'extern "C" jint JNIEXPORT JNI_OnLoad (JavaVM* vm, void*)'
 start = text.find(start_marker)
 if start < 0:
-    if 'JNI_OnLoad' not in text:
-        raise SystemExit(f'JUCE JNI loader not found in {path}')
-    print(f'JUCE JNI loader already patched: {path}')
+    path.write_text(text)
+    print(f'JUCE Android JNI loader already patched: {path}')
     raise SystemExit(0)
 
 end = text.find('//==============================================================================', start)
