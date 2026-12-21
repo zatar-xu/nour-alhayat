@@ -15,6 +15,9 @@ WORKDIR /app
 COPY nour-alhayat/backend/package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2"
+# Warm the small Arabic model into the image so the first word-sync request
+# does not download a model through the Railway request path.
+RUN python3 -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu', compute_type='int8')"
 RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil-ytdlp-pot-provider \
   && cd /opt/bgutil-ytdlp-pot-provider/server \
   && npm ci --ignore-scripts --no-audit --no-fund \
@@ -32,5 +35,6 @@ COPY nour-alhayat/backend/.env.example .
 COPY --from=java-runtime /opt/java/openjdk /opt/java/openjdk
 COPY --from=innertube-build /build/innertube-fallback/build/libs/innertube-fallback-all.jar /opt/innertube-fallback.jar
 ENV PORT=3000 JAVA_HOME=/opt/java/openjdk PATH="/opt/java/openjdk/bin:${PATH}" \
-    YTDLP_BROWSER_PROFILE=Default YTDLP_COOKIES_FROM_BROWSER=off YTDLP_COOKIES_FALLBACK=on
+    YTDLP_BROWSER_PROFILE=Default YTDLP_COOKIES_FROM_BROWSER=off YTDLP_COOKIES_FALLBACK=on \
+    WHISPER_MODEL_SIZE=tiny WHISPER_BEAM_SIZE=1
 CMD ["./entrypoint.sh"]
