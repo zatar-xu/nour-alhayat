@@ -19,14 +19,17 @@ jobs:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_PROJECT_ID: ${{ secrets.RAILWAY_PROJECT_ID }}
           RAILWAY_SERVICE_ID: ${{ secrets.RAILWAY_SERVICE_ID }}
+          RAILWAY_ENVIRONMENT_ID: ${{ secrets.RAILWAY_ENVIRONMENT_ID }}
         run: |
           test -n "$RAILWAY_TOKEN" || { echo 'Missing repository secret: RAILWAY_TOKEN'; exit 1; }
           test -n "$RAILWAY_PROJECT_ID" || { echo 'Missing repository secret: RAILWAY_PROJECT_ID'; exit 1; }
           test -n "$RAILWAY_SERVICE_ID" || { echo 'Missing repository secret: RAILWAY_SERVICE_ID'; exit 1; }
+          test -n "$RAILWAY_ENVIRONMENT_ID" || { echo 'Missing repository secret: RAILWAY_ENVIRONMENT_ID'; exit 1; }
       - name: Deploy backend from GitHub runner
         working-directory: nour-alhayat/backend
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_PROJECT_ID: ${{ secrets.RAILWAY_PROJECT_ID }}
           RAILWAY_SERVICE_ID: ${{ secrets.RAILWAY_SERVICE_ID }}
-        run: npx --yes @railway/cli up --ci --project "$RAILWAY_PROJECT_ID" --service "$RAILWAY_SERVICE_ID" --detach
+          RAILWAY_ENVIRONMENT_ID: ${{ secrets.RAILWAY_ENVIRONMENT_ID }}
+        run: npx --yes @railway/cli up --ci --project "$RAILWAY_PROJECT_ID" --service "$RAILWAY_SERVICE_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --detach
