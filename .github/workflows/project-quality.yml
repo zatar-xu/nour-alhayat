@@ -35,6 +35,8 @@ jobs:
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Restore tracked native integration files
+        run: git checkout -- android/app/build.gradle android/app/src/main/jni
       - name: Fetch pinned JUCE source for native validation
         run: JUCE_VERSION=8.0.8 JUCE_SHA256=08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152 ./scripts/fetch-juce.sh
       - name: Run deterministic application checks
