@@ -33,7 +33,18 @@ jobs:
           disable-animations: true
           script: |
             set -eux
+            adb start-server
+            adb devices -l
+            adb wait-for-device
+            for attempt in $(seq 1 60); do
+              boot_completed="$(adb shell getprop sys.boot_completed | tr -d '\r')"
+              [ "$boot_completed" = "1" ] && break
+              sleep 2
+            done
+            test "$boot_completed" = "1"
             adb install -r apk/*.apk
+            adb shell pm path com.personal.nouralhayat
+            adb shell cmd package resolve-activity --brief com.personal.nouralhayat/.MainActivity
             adb logcat -c
             adb shell am force-stop com.personal.nouralhayat
             adb shell am start -W -n com.personal.nouralhayat/.MainActivity
