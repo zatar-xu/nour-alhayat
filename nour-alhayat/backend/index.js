@@ -354,7 +354,22 @@ async function getYoutubeCaptionTrack(videoId) {
     const rank = (item) => item.language_code?.startsWith('ar') ? 0 : item.language_code?.startsWith('en') ? 1 : 2;
     return rank(a) - rank(b);
   })[0];
-  return track?.base_url ? `${track.base_url}&fmt=vtt` : null;
+  return {
+    url: track?.base_url ? `${track.base_url}&fmt=vtt` : null,
+    description: info.basic_info?.short_description || info.basic_info?.description || '',
+  };
+}
+
+function extractDescriptionLyrics(description) {
+  const raw = String(description || '').replace(/\r/g, '').trim();
+  if (raw.length < 30) return null;
+  const marker = raw.match(/(?:كلمات(?:\s+الترنيمة)?|lyrics)\s*:?/i);
+  const body = (marker ? raw.slice(marker.index + marker[0].length) : raw)
+    .split(/(?:\n_{3,}|\nFollow us|\nتابعونا|\n#)/i)[0]
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\n{3,}/g, '\n')
+    .trim();
+  return body.length >= 30 ? { source: 'youtube', synced: false, wordSynced: false, instrumental: false, lines: plainLyricLines(body), plainLyrics: body } : null;
 }
 
 const CAPTION_TIMEOUT_MS = Number(process.env.LYRICS_CAPTION_TIMEOUT_MS || 20_000);
@@ -374,17 +389,19 @@ async function resolveCaptionLyrics(videoId) {
   if (cachedLyrics?.lines?.length) return cachedLyrics;
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
-    const captionUrl = await Promise.race([
+    const youtubeSource = await Promise.race([
       getYoutubeCaptionTrack(videoId),
       new Promise((_, reject) => setTimeout(() => reject(new Error('caption track timeout')), CAPTION_TIMEOUT_MS)),
     ]);
-    if (captionUrl) {
-      const captionResponse = await fetchTimed(captionUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
+    if (youtubeSource?.url) {
+      const captionResponse = await fetchTimed(youtubeSource.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
       if (captionResponse.ok) {
         const lines = parseVtt(await captionResponse.text());
         if (lines.length) return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
       }
     }
+    const descriptionLyrics = extractDescriptionLyrics(youtubeSource?.description);
+    if (descriptionLyrics) return descriptionLyrics;
   } catch (captionError) { console.warn('youtubei captions failed:', captionError.message); }
   try {
     const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: CAPTION_TIMEOUT_MS });
