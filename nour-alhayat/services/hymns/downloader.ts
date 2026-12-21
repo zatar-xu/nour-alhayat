@@ -9,7 +9,7 @@ const AUDIO_DIR = `${FileSystem.documentDirectory}hymns-audio/`;
 const STREAM_CACHE_TTL_MS = 4 * 60 * 1000;
 const streamMemoryCache = new Map<string, { url: string; expiresAt: number }>();
 const streamRequests = new Map<string, Promise<string>>();
-const streamCacheKey = (videoId: string) => `@nour/hymns/stream-url/${videoId}`;
+const streamCacheKey = (videoId: string, type: 'audio' | 'video') => `@nour/hymns/stream-url/${type}:${videoId}`;
 const downloadRequests = new Map<string, Promise<string>>();
 const mediaRequests = new Map<string, Promise<{ audioUri: string; videoUri: string }>>();
 
@@ -25,36 +25,45 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Respons
 }
 
 export async function getHymnStreamUrl(videoId: string): Promise<string> {
-  const cached = streamMemoryCache.get(videoId);
+  return getResolvedStreamUrl(videoId, 'audio');
+}
+
+export async function getHymnVideoDirectStreamUrl(videoId: string): Promise<string> {
+  return getResolvedStreamUrl(videoId, 'video');
+}
+
+async function getResolvedStreamUrl(videoId: string, type: 'audio' | 'video'): Promise<string> {
+  const requestKey = `${type}:${videoId}`;
+  const cached = streamMemoryCache.get(requestKey);
   if (cached && cached.expiresAt > Date.now()) return cached.url;
-  const stored = await AsyncStorage.getItem(streamCacheKey(videoId));
+  const stored = await AsyncStorage.getItem(streamCacheKey(videoId, type));
   if (stored) {
     try {
       const parsed = JSON.parse(stored) as { url?: string; expiresAt?: number };
       if (parsed.url && (parsed.expiresAt ?? 0) > Date.now()) {
-        streamMemoryCache.set(videoId, { url: parsed.url, expiresAt: parsed.expiresAt! });
+        streamMemoryCache.set(requestKey, { url: parsed.url, expiresAt: parsed.expiresAt! });
         return parsed.url;
       }
     } catch { /* stale cache */ }
   }
-  const pending = streamRequests.get(videoId);
+  const pending = streamRequests.get(requestKey);
   if (pending) return pending;
   const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
   const request = (async () => {
-    const fallback = `${BACKEND}/api/stream?url=${encodeURIComponent(sourceUrl)}&type=audio`;
+    const fallback = `${BACKEND}/api/${type === 'audio' ? 'stream' : 'video-stream'}?url=${encodeURIComponent(sourceUrl)}&type=${type}`;
     try {
-      const response = await fetchWithTimeout(`${BACKEND}/api/stream-url?url=${encodeURIComponent(sourceUrl)}&type=audio`, 8000);
+      const response = await fetchWithTimeout(`${BACKEND}/api/stream-url?url=${encodeURIComponent(sourceUrl)}&type=${type}`, 8000);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = await response.json() as { streamUrl?: string };
       const url = typeof body.streamUrl === 'string' && body.streamUrl.startsWith('http') ? body.streamUrl : fallback;
       const expiresAt = Date.now() + STREAM_CACHE_TTL_MS;
-      streamMemoryCache.set(videoId, { url, expiresAt });
-      void AsyncStorage.setItem(streamCacheKey(videoId), JSON.stringify({ url, expiresAt }));
+      streamMemoryCache.set(requestKey, { url, expiresAt });
+      void AsyncStorage.setItem(streamCacheKey(videoId, type), JSON.stringify({ url, expiresAt }));
       return url;
     } catch { return fallback; }
   })();
-  streamRequests.set(videoId, request);
-  try { return await request; } finally { streamRequests.delete(videoId); }
+  streamRequests.set(requestKey, request);
+  try { return await request; } finally { streamRequests.delete(requestKey); }
 }
 
 export async function getHymnVideoStreamUrl(videoId: string): Promise<string> {

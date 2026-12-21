@@ -9,7 +9,7 @@ import Video, { VideoRef } from 'react-native-video';
 import { AppText } from '@/components/ui/AppText';
 import { IconButton } from '@/components/ui/IconButton';
 import { useTheme } from '@/providers/ThemeProvider';
-import { downloadHymn, downloadHymnMedia, getHymnProxyStreamUrl, getHymnStreamUrl, getHymnVideoStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
+import { downloadHymn, downloadHymnMedia, getHymnProxyStreamUrl, getHymnStreamUrl, getHymnVideoDirectStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
 import { addToLibrary } from '@/services/storage/hymnsLibrary';
 import { addHymnToQueue, getHymnQueue, isHymnLiked, toggleHymnLiked } from '@/services/storage/hymnPreferences';
 import { addHymnToPlaylist, getHymnPlaylists } from '@/services/storage/hymnPlaylists';
@@ -157,7 +157,9 @@ export default function HymnPlayer() {
         // for metadata extraction before mounting the player.
         const proxyUri = getHymnProxyStreamUrl(videoId, 'audio');
         if (active) setSourceUri(proxyUri);
-        void getHymnStreamUrl(videoId).catch(() => undefined);
+        void getHymnStreamUrl(videoId).then((directUrl) => {
+          if (active && directUrl.startsWith('http')) setSourceUri(directUrl);
+        }).catch(() => undefined);
       }
       // Start caption lookup as soon as the player opens; duration is only an
       // optional ranking hint and must not block the lyrics request.
@@ -179,8 +181,11 @@ export default function HymnPlayer() {
     setVisualError(null);
     // Mount the video proxy immediately; resolving a direct provider URL is a
     // background optimization and no longer delays the first frame.
-    setVisualUri(getHymnProxyStreamUrl(videoId, 'video'));
-    void getHymnVideoStreamUrl(videoId).catch(() => undefined);
+    const proxyUrl = getHymnProxyStreamUrl(videoId, 'video');
+    setVisualUri(proxyUrl);
+    void getHymnVideoDirectStreamUrl(videoId).then((directUrl) => {
+      if (active && directUrl.startsWith('http')) setVisualUri(directUrl);
+    }).catch(() => undefined);
     return () => { active = false; };
   }, [passedLocalUri, videoId, visualMode]);
 
