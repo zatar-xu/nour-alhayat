@@ -3,6 +3,7 @@
   "purpose": "CI-verified optional DSP providers; the production realtime graph remains JUCE-owned unless a provider adapter is enabled.",
   "providers": [
     {"id":"signalsmith-stretch","role":"pitch/time stretch","url":"https://github.com/Signalsmith-Audio/signalsmith-stretch.git","ref":"main","license":"MIT"},
+    {"id":"signalsmith-linear","role":"Signalsmith STFT dependency","url":"https://github.com/Signalsmith-Audio/linear.git","ref":"main","license":"MIT"},
     {"id":"lsp-dsp-units","role":"meters, dynamics, true peak","url":"https://github.com/lsp-plugins/lsp-dsp-units.git","ref":"master","license":"LGPL-3.0-or-later"},
     {"id":"daisysp","role":"filters and modulation","url":"https://github.com/daisyaudio/DaisySP.git","ref":"master","license":"MIT"},
     {"id":"chowdsp-utils","role":"realtime DSP utilities and pitch/convolution helpers","url":"https://github.com/Chowdhury-DSP/chowdsp_utils.git","ref":"master","license":"BSD/GPL modules; see upstream notices"},
