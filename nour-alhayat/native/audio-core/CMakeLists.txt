@@ -48,7 +48,8 @@ if(NOUR_EXTERNAL_DSP_PROBE)
   endif()
   add_executable(nour_external_dsp_probe tests/ExternalDspCompileProbe.cpp
     "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/FFTConvolver.cpp"
-    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/AudioFFT.cpp")
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/AudioFFT.cpp"
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/Utilities.cpp")
   target_include_directories(nour_external_dsp_probe PRIVATE
     "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-stretch"
     "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-linear/include"
