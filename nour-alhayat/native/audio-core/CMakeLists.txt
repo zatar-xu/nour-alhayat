@@ -40,3 +40,18 @@ if(NOUR_AUDIO_CORE_TESTS)
   target_link_libraries(nour_offline_renderer_tests PRIVATE nour_audio_core)
   add_test(NAME nour_offline_renderer_tests COMMAND nour_offline_renderer_tests)
 endif()
+
+option(NOUR_EXTERNAL_DSP_PROBE "Compile probes against fetched realtime DSP providers" OFF)
+if(NOUR_EXTERNAL_DSP_PROBE)
+  if(NOT NOUR_EXTERNAL_DSP_ROOT)
+    message(FATAL_ERROR "NOUR_EXTERNAL_DSP_ROOT is required when NOUR_EXTERNAL_DSP_PROBE=ON")
+  endif()
+  add_executable(nour_external_dsp_probe tests/ExternalDspCompileProbe.cpp
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/FFTConvolver.cpp"
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/AudioFFT.cpp")
+  target_include_directories(nour_external_dsp_probe PRIVATE
+    "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-stretch"
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver")
+  target_compile_definitions(nour_external_dsp_probe PRIVATE NOUR_EXTERNAL_DSP_ROOT=1)
+  add_test(NAME nour_external_dsp_probe COMMAND nour_external_dsp_probe)
+endif()

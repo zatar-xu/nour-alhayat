@@ -56,6 +56,16 @@ jobs:
             -DNOUR_AUDIO_CORE_TESTS=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build/audio-core --parallel 2
           ctest --test-dir build/audio-core --output-on-failure
+      - name: Fetch realtime DSP providers on runner only
+        run: bash scripts/fetch-realtime-dsp.sh "${RUNNER_TEMP}/nour-realtime-dsp"
+      - name: Compile realtime DSP provider probe
+        run: |
+          cmake -S native/audio-core -B build/audio-core-external -G Ninja \
+            -DNOUR_AUDIO_CORE_TESTS=ON -DNOUR_EXTERNAL_DSP_PROBE=ON \
+            -DNOUR_EXTERNAL_DSP_ROOT="${RUNNER_TEMP}/nour-realtime-dsp" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/audio-core-external --target nour_external_dsp_probe --parallel 2
+          ctest --test-dir build/audio-core-external -R nour_external_dsp_probe --output-on-failure
       - name: Export React Native mixer bundle
         run: npx expo export --platform web --output-dir /tmp/nour-mixer-web
       - name: Run backend and deterministic mixer fixtures
