@@ -12,6 +12,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates ffmpeg chromium \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+ENV HF_HOME=/opt/hf-cache
 COPY nour-alhayat/backend/package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2"
@@ -35,6 +36,7 @@ COPY nour-alhayat/backend/.env.example .
 COPY --from=java-runtime /opt/java/openjdk /opt/java/openjdk
 COPY --from=innertube-build /build/innertube-fallback/build/libs/innertube-fallback-all.jar /opt/innertube-fallback.jar
 ENV PORT=3000 JAVA_HOME=/opt/java/openjdk PATH="/opt/java/openjdk/bin:${PATH}" \
+    HF_HOME=/opt/hf-cache \
     YTDLP_BROWSER_PROFILE=Default YTDLP_COOKIES_FROM_BROWSER=off YTDLP_COOKIES_FALLBACK=on \
     WHISPER_MODEL_SIZE=tiny WHISPER_BEAM_SIZE=1
 CMD ["./entrypoint.sh"]
