@@ -45,8 +45,29 @@ hymnSearch.register(createLyricsOvhProvider());
 hymnSearch.register(createKaralyrProvider());
 hymnSearch.register(createSyntaxlyProvider());
 hymnSearch.register(createDuckDuckGoProvider());
+const DEFAULT_COPTIC_SOURCES = [
+  'https://alhan.org/search',
+  'https://tasbeha.org/hymn_library/',
+  'https://www.copticchanter.com/',
+  'https://copticheritage.org/',
+  'https://copticalhan.com/',
+  'https://www.stphilopateerchurch.org/hymns',
+  'https://copticorthodox.church/en/coptic-church/coptic-music/',
+  'https://copticforall.com/hymn-library/',
+  'https://copticslide.com/ar/resources/hymn-library/chants',
+  'https://st-takla.org/Multimedia/002-Hymns-index.html',
+  'https://sites.google.com/view/copticreference/coptic-english-lyrics/liturgies',
+  'https://www.stkyrillostn.org/resources',
+  'https://www.saintbishoy.ca/',
+  'https://www.saintjohnthebaptistcoptic.com/',
+  'https://audio.stmary-ottawa.org/OLD/publications/',
+  'https://ukmidcopts.org/kotob/',
+  'https://lacopts.org/',
+  'https://suscopts.org/',
+];
+const configuredCopticSources = String(process.env.HYMNSEARCH_COPTIC_SOURCES || DEFAULT_COPTIC_SOURCES.join(',')).split(',').map((value) => value.trim()).filter(Boolean);
 const copticProviderIds = [];
-for (const source of String(process.env.HYMNSEARCH_COPTIC_SOURCES || '').split(',').map((value) => value.trim()).filter(Boolean)) {
+for (const source of configuredCopticSources) {
   try { const parsed = new URL(source); const id = `coptic-${parsed.hostname}`; hymnSearch.register(createCopticSourceProvider({ id, baseUrl: source, allowedHost: parsed.hostname })); copticProviderIds.push(id); } catch { console.warn(`Ignoring invalid Coptic source URL: ${source}`); }
 }
 const hymnIndex = new SearchIndex(path.join(metadataCacheDir, 'hymn-search-index.json'));
