@@ -1,16 +1,5 @@
-// Headless-safe audio bootstrap. This file must stay free of UI imports so
-// Android can keep the media session alive after the Activity is backgrounded.
-const TrackPlayer = require('@nour/rntp-player').default;
-
-TrackPlayer.registerPlaybackSession(() => {
-  TrackPlayer.setupPlayer({
-    contentType: 'music',
-    handleAudioBecomingNoisy: true,
-    android: {
-      wakeMode: 'network',
-      taskRemovedBehavior: 'continue',
-    },
-  });
-});
-
+// Keep the entrypoint limited to Expo Router.  Loading the custom TurboModule
+// here made a missing/initialising native TrackPlayer module terminate the
+// process before React mounted, which surfaced as Android "keep closing".
+// Audio is bootstrapped after the root view mounts by services/audioBootstrap.
 require('expo-router/entry');

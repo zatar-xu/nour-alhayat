@@ -7,8 +7,13 @@ import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { FontProvider } from '@/providers/FontProvider';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { bootstrapAudioSession } from '@/services/audioBootstrap';
 
 export default function RootLayout() {
+  useEffect(() => {
+    void bootstrapAudioSession();
+  }, []);
+
   useEffect(() => {
     if (process.env.EXPO_OS === 'web' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       const serviceWorkerUrl = new URL('sw.js', document.baseURI);
