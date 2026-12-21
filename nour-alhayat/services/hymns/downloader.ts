@@ -101,11 +101,19 @@ async function downloadHymnMediaOnce(video: HymnVideo, onProgress?: (progress: n
   const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
   const audioUri = `${AUDIO_DIR}${video.videoId}.mp3`;
   const videoUri = `${VIDEO_DIR}${video.videoId}.mp4`;
-  await downloadRemote(`${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=audio`, audioUri, (progress) => onProgress?.(progress * 0.5));
+  // Audio and video are independent cache objects. Download them in parallel
+  // after playback has already started instead of making video wait for audio.
+  // This cuts cold-cache time roughly in half and never blocks first paint.
   try {
-    await downloadRemote(`${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=video`, videoUri, (progress) => onProgress?.(0.5 + progress * 0.5));
+    await Promise.all([
+      downloadRemote(`${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=audio`, audioUri, (progress) => onProgress?.(progress * 0.5)),
+      downloadRemote(`${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=video`, videoUri, (progress) => onProgress?.(0.5 + progress * 0.5)),
+    ]);
   } catch (error) {
-    await FileSystem.deleteAsync(audioUri, { idempotent: true });
+    await Promise.all([
+      FileSystem.deleteAsync(audioUri, { idempotent: true }),
+      FileSystem.deleteAsync(videoUri, { idempotent: true }),
+    ]);
     throw error;
   }
   const [audioInfo, videoInfo] = await Promise.all([FileSystem.getInfoAsync(audioUri), FileSystem.getInfoAsync(videoUri)]);

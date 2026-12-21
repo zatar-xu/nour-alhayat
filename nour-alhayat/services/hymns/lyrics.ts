@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HymnLyrics } from '@/types/lyrics';
 import { recordHymnLyrics } from '@/services/storage/hymnManifestStore';
-import { normalizeHymnTitle, parseLyricsfile, parseLrc } from './lyricsParser';
+import { normalizeHymnTitle, normalizeLyricText, parseLyricsfile, parseLrc } from './lyricsParser';
 export { normalizeHymnTitle, parseLrc } from './lyricsParser';
 
 const LRCLIB_API = 'https://lrclib.net/api';
@@ -36,7 +36,13 @@ function normalizeRecord(record: LrclibRecord, source: 'lrclib'): HymnLyrics {
 
 function plainLyrics(source: 'lyrics.ovh' | 'ai', text: string): HymnLyrics | null {
   const value = text.trim();
-  return value.length > 20 ? { source, synced: false, wordSynced: false, instrumental: false, lines: [], plainLyrics: value } : null;
+  if (value.length <= 20) return null;
+  const chunks = value.split(/\r?\n+/).flatMap((line) => {
+    const clean = normalizeLyricText(line);
+    return clean.match(/.{1,100}(?:\s+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [clean];
+  }).filter(Boolean);
+  const lines = chunks.map((line, index) => ({ text: line, startMs: index * 5000, endMs: (index + 1) * 5000 }));
+  return { source, synced: false, wordSynced: false, instrumental: false, lines, plainLyrics: value };
 }
 
 async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = 5000): Promise<Response> {
@@ -63,9 +69,10 @@ async function fetchLyricsOvh(title: string, artist: string): Promise<HymnLyrics
   return body.lyrics ? plainLyrics('lyrics.ovh', body.lyrics) : null;
 }
 
-async function fetchYoutubeCaptions(videoId: string): Promise<HymnLyrics | null> {
+async function fetchYoutubeCaptions(videoId: string, title: string, artist: string): Promise<HymnLyrics | null> {
   if (!BACKEND) return null;
-  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics?videoId=${encodeURIComponent(videoId)}`, undefined, 6000).catch(() => null);
+  const query = `videoId=${encodeURIComponent(videoId)}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`;
+  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics?${query}`, undefined, 6500).catch(() => null);
   if (!response?.ok) return null;
   const body = await response.json() as unknown;
   return isUsableLyrics(body) ? { ...body, source: 'youtube', synced: true } : null;
@@ -98,7 +105,7 @@ async function loadHymnLyrics(input: { videoId: string; title: string; artist?: 
   const results = await Promise.allSettled([
     fetchLrclib(title, artist, input.durationSeconds).then((lyrics) => lyrics && ({ lyrics, priority: 60 })),
     fetchLyricsOvh(title, artist).then((lyrics) => lyrics && ({ lyrics, priority: 30 })),
-    fetchYoutubeCaptions(input.videoId).then((lyrics) => lyrics && ({ lyrics, priority: 80 })),
+    fetchYoutubeCaptions(input.videoId, title, artist).then((lyrics) => lyrics && ({ lyrics, priority: 80 })),
   ]);
   const candidates = results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
   const current = candidates.sort((a, b) => score(b) - score(a))[0];

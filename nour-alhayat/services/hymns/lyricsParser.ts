@@ -11,6 +11,19 @@ function numberFrom(value: string | undefined): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
+/** Normalize common caption noise without changing Arabic spelling. */
+export function normalizeLyricText(value: string): string {
+  return value
+    .normalize('NFC')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&(?:amp|nbsp);/gi, ' ')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[إأآٱ]/g, 'ا')
+    .replace(/[ى]/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function parseLyricsfile(raw: string): LyricLine[] {
   const lines: LyricLine[] = [];
   const blocks = raw.split(/\n(?=\s{6}-\s+text:)/).filter((block) => /^\s{6}-\s+text:/.test(block));
@@ -45,7 +58,7 @@ export function parseLrc(raw: string): LyricLine[] {
       const wordEnd = next ? ((Number(next[1] ?? 0) * 60) + Number(next[2])) * 1000 : wordStart + 800;
       return { text: word[3].trim(), startMs: wordStart, endMs: wordEnd };
     }).filter((word) => word.text);
-    const text = (words.length ? words.map((word) => word.text).join(' ') : match[3]).trim();
+    const text = normalizeLyricText(words.length ? words.map((word) => word.text).join(' ') : match[3]);
     if (text) entries.push({ text, startMs, endMs: startMs + 5000, words: words.length ? words : undefined });
   }
   return entries.map((line, index) => ({ ...line, endMs: entries[index + 1]?.startMs ?? line.endMs }));

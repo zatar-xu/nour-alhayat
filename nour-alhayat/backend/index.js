@@ -283,7 +283,7 @@ app.get('/api/stream-url', async (req, res) => {
 
 function parseVtt(text) {
   const lines = [];
-  const clean = (value) => value.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  const clean = (value) => value.normalize('NFC').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/[\u064B-\u065F\u0670]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/[ى]/g, 'ي').replace(/\s+/g, ' ').trim();
   const toMs = (value) => { const parts = value.replace(',', '.').split(':').map(Number); return Math.round(((parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 : parts[0] * 60) + parts.at(-1)) * 1000); };
   for (const block of text.replace(/^WEBVTT[^\n]*\n/, '').split(/\n\s*\n/)) {
     const match = block.match(/(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})\s+-->\s+(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3})/);
@@ -293,6 +293,55 @@ function parseVtt(text) {
     lines.push({ text: body, startMs: toMs(match[1]), endMs: toMs(match[2]) });
   }
   return lines;
+}
+
+function parseLrcText(text) {
+  const result = [];
+  for (const row of String(text || '').split(/\r?\n/)) {
+    const match = row.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+    if (!match) continue;
+    const startMs = Math.round((Number(match[1]) * 60 + Number(match[2])) * 1000);
+    const clean = match[3].normalize('NFC').replace(/[\u064B-\u065F\u0670]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/[ى]/g, 'ي').replace(/\s+/g, ' ').trim();
+    if (clean) result.push({ text: clean, startMs, endMs: startMs + 5000 });
+  }
+  return result.map((line, index) => ({ ...line, endMs: result[index + 1]?.startMs || line.endMs }));
+}
+
+function plainLyricLines(text) {
+  const normalized = String(text || '').normalize('NFC').replace(/\r/g, '').trim();
+  const chunks = normalized.split(/\n+/).flatMap((line) => {
+    const clean = line.replace(/[\u064B-\u065F\u0670]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/[ى]/g, 'ي').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    // Keep long provider paragraphs readable instead of returning one giant row.
+    const parts = clean.match(/.{1,100}(?:\s+|$)/g) || [clean];
+    return parts.map((part) => part.trim()).filter(Boolean);
+  });
+  return chunks.map((textLine, index) => ({ text: textLine, startMs: index * 5000, endMs: (index + 1) * 5000 }));
+}
+
+async function resolveCatalogLyrics(title, artist) {
+  if (!title) return null;
+  const query = `track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist || '')}`;
+  try {
+    const exact = await fetchTimed(`https://lrclib.net/api/get?${query}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0' } }, 4000);
+    if (exact.ok) {
+      const item = await exact.json();
+      const lines = parseLrcText(item.syncedLyrics || '');
+      const plain = item.plainLyrics || lines.map((line) => line.text).join('\n');
+      if (lines.length || plain.length > 20) return { source: 'lrclib', synced: lines.length > 0, wordSynced: false, instrumental: Boolean(item.instrumental), lines, plainLyrics: plain };
+    }
+  } catch (error) { console.warn('LRCLIB exact lookup failed:', error.message); }
+  try {
+    const response = await fetchTimed(`https://lrclib.net/api/search?q=${encodeURIComponent(`${title} ${artist || ''}`)}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0' } }, 4000);
+    if (!response.ok) return null;
+    const items = await response.json();
+    for (const item of Array.isArray(items) ? items.slice(0, 5) : []) {
+      const lines = parseLrcText(item.syncedLyrics || '');
+      const plain = item.plainLyrics || lines.map((line) => line.text).join('\n');
+      if (lines.length || plain.length > 20) return { source: 'lrclib', synced: lines.length > 0, wordSynced: false, instrumental: Boolean(item.instrumental), lines, plainLyrics: plain };
+    }
+  } catch (error) { console.warn('LRCLIB search failed:', error.message); }
+  return null;
 }
 
 async function getYoutubeCaptionTrack(videoId) {
@@ -351,8 +400,13 @@ async function resolveCaptionLyrics(videoId) {
 app.get('/api/lyrics', async (req, res) => {
   const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
+  const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+  const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
   try {
-    const result = await sharedLyricsRequest('captions', videoId, () => resolveCaptionLyrics(videoId));
+    const result = await sharedLyricsRequest('captions', videoId, async () => {
+      const captions = await resolveCaptionLyrics(videoId);
+      return captions || await resolveCatalogLyrics(title, artist);
+    });
     if (!result) return res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
     void writePersistent('captions', videoId, result);
     return res.json(result);
