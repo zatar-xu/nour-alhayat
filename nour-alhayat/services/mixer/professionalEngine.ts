@@ -13,7 +13,7 @@ export class ProfessionalMixerSession {
     } catch { return null; }
   }
 
-  apply(state: {master: number; bass: number; mid: number; treble: number; echo: number; delay: number}, fx: {reverb: number; compressor: number; eq: number[]}): void {
+  apply(state: {master: number; bass: number; mid: number; treble: number; echo: number; delay: number}, fx: {reverb: number; compressor: number; eq: number[]}, reverbMode = 0): void {
     this.native.setCoreParameters(this.id, 0, 20 * Math.log10(Math.max(0.001, state.master)), 0,
       -1, 100, false);
     this.native.setDynamics(this.id, -36 + fx.compressor * 30, 1 + fx.compressor * 7, 5, 120);
@@ -22,6 +22,10 @@ export class ProfessionalMixerSession {
     this.native.setReverb(this.id, 0.3 + fx.reverb * 0.7, 0.5, fx.reverb, 1 - fx.reverb, 1);
     this.native.setEffectsRack(this.id, 0, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5,
       120, 240, 360, 0.5, 0.25, 0.125, 0, 0, 1.5, 0);
+    // Re-apply the selected room model after the shared rack defaults. JUCE
+    // owns the actual algorithm; this call only changes its selected model.
+    this.native.setEffectsRack(this.id, 0, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5,
+      120, 240, 360, 0.5, 0.25, 0.125, Math.max(0, Math.min(4, reverbMode)), 0, 1.5, 0);
     this.native.setStereoWidth(this.id, 1);
     const frequencies = [100, 500, 2000, 8000];
     fx.eq.forEach((gain, index) => this.native.setEqBand(this.id, index, frequencies[index] ?? 1000, gain, 0.707, gain !== 0));

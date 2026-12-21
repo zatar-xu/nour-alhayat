@@ -18,6 +18,8 @@ import { ensureFactoryPresets, saveMixerPreset } from '@/services/mixer/presets'
 import { exportMixerPreset } from '@/services/mixer/presetTransfer';
 import { evaluateAutomation, loadAutomation, saveAutomation, type AutomationLane } from '@/services/mixer/automation';
 import AutomationPanel from '@/components/mixer/AutomationPanel';
+import ProStudioPanel from '@/components/mixer/ProStudioPanel';
+import { getProStudioPreset, type ProStudioPreset } from '@/services/mixer/proStudioPresets';
 import type { DownloadedHymn } from '@/types/hymn';
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
@@ -43,11 +45,12 @@ function EqCurve({ values, onChange }: { values: number[]; onChange: (index: num
   const responder = PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderGrant: (event) => updateFromPoint(event.nativeEvent.locationX, event.nativeEvent.locationY), onPanResponderMove: (event) => updateFromPoint(event.nativeEvent.locationX, event.nativeEvent.locationY) });
   return <View style={{ gap: 8 }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="caption" color="secondary">31-BAND PARAMETRIC EQ • DRAG POINTS</AppText><View style={{ flexDirection: 'row-reverse', gap: 6 }}><Pressable accessibilityRole="button" accessibilityLabel="تكبير منحنى EQ" onPress={() => setZoom((value) => Math.min(2, value + 0.25))}><AppText variant="caption">＋</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel="تصغير منحنى EQ" onPress={() => setZoom((value) => Math.max(1, value - 0.25))}><AppText variant="caption">－</AppText></Pressable></View></View><ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ paddingBottom: 4 }}><View {...responder.panHandlers} style={{ width, height, backgroundColor: '#0B0E13', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#334155' }}>{[-24, -12, 0, 12, 24].map((db) => <View key={db} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: `${((24 - db) / 48) * 100}%`, borderTopWidth: db === 0 ? 2 : 1, borderColor: db === 0 ? '#64748B' : '#1E293B' }} />)}{values.map((gain, index) => <View key={index} pointerEvents="none" style={{ position: 'absolute', left: `${(index / 30) * 100}%`, top: `${((24 - gain) / 48) * 100}%`, width: 8, height: 8, marginLeft: -4, marginTop: -4, borderRadius: 5, backgroundColor: gain === 0 ? '#38BDF8' : '#FBBF24', borderWidth: 1, borderColor: theme.colors.surface }} />)}</View></ScrollView></View>;
 }
-type MixerWorkspace = 'console' | 'effects' | 'mastering' | 'analyzer' | 'routing' | 'transport';
+type MixerWorkspace = 'studio' | 'console' | 'effects' | 'mastering' | 'analyzer' | 'routing' | 'transport';
 
 function WorkspaceTabs({ active, onSelect }: { active: MixerWorkspace; onSelect: (workspace: MixerWorkspace) => void }) {
   const { theme } = useTheme();
   const tabs: Array<[MixerWorkspace, string, keyof typeof Ionicons.glyphMap]> = [
+    ['studio', 'Pro Studio', 'radio-outline'],
     ['console', 'Console', 'albums-outline'],
     ['effects', 'FX Rack', 'options-outline'],
     ['mastering', 'Mastering', 'stats-chart-outline'],
@@ -113,6 +116,9 @@ export default function MixerScreen() {
   const [mastering, setMastering] = useState({ ceilingDb: -1, releaseMs: 100, bypass: false });
   const [advancedProcessing, setAdvancedProcessing] = useState({ agcEnabled: false, agcTargetDb: -18, agcMaxGainDb: 12, agcAttackMs: 20, agcReleaseMs: 250, upwardEnabled: false, upwardThresholdDb: -36, upwardRatio: 2, upwardMaxGainDb: 12, saturationEnabled: false, saturationMode: 1, saturationDrive: 1.5, saturationMix: 0.25 });
   const [workspace, setWorkspace] = useState<MixerWorkspace>('console');
+  const [proPresetId, setProPresetId] = useState('vocal');
+  const [studioReverbMode, setStudioReverbMode] = useState(0);
+  const [proModules, setProModules] = useState({ voice: true, restoration: true, saturation: false, analyzer: true });
   const scrollRef = useRef<any>(null);
   const sectionOffsets = useRef<Partial<Record<MixerWorkspace, number>>>({});
   const focusWorkspace = (next: MixerWorkspace) => {
@@ -121,6 +127,22 @@ export default function MixerScreen() {
     if (offset !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, offset - 8), animated: true });
   };
   const rememberSection = (key: MixerWorkspace) => (event: { nativeEvent: { layout: { y: number } } }) => { sectionOffsets.current[key] = event.nativeEvent.layout.y; };
+  const applyProStudioPreset = (preset: ProStudioPreset) => {
+    setProPresetId(preset.id);
+    setStudioReverbMode(preset.id === 'cathedral' ? 1 : preset.id === 'monastery' ? 3 : preset.id === 'concert' ? 2 : preset.id === 'choir' ? 1 : 0);
+    setFx((current) => ({ ...current, reverb: preset.reverb, delay: preset.delay, compressor: preset.compressor }));
+    setStereoWidth(preset.stereoWidth / 2);
+    setVoiceProcessing((current) => ({ ...current, enabled: proModules.voice, presence: preset.presence, deReverb: preset.deReverb, deReverbAmount: preset.deReverbAmount }));
+    setRestoration((current) => ({ ...current, noiseReduction: proModules.restoration && preset.noiseReduction }));
+    setAdvancedProcessing((current) => ({ ...current, saturationEnabled: proModules.saturation && preset.saturation > 0, saturationMix: preset.saturation }));
+    patchLiveMixer({ echo: preset.reverb, delay: preset.delay });
+  };
+  const toggleProModule = (module: keyof typeof proModules) => {
+    setProModules((current) => ({ ...current, [module]: !current[module] }));
+    if (module === 'voice') setVoiceProcessing((current) => ({ ...current, enabled: !proModules.voice }));
+    if (module === 'restoration') setRestoration((current) => ({ ...current, noiseReduction: !proModules.restoration }));
+    if (module === 'saturation') setAdvancedProcessing((current) => ({ ...current, saturationEnabled: !proModules.saturation }));
+  };
   const [automationLane, setAutomationLane] = useState<AutomationLane>({ parameter: 'master', enabled: true, points: [{ timeMs: 0, value: 0.7 }, { timeMs: 5000, value: 1 }, { timeMs: 10000, value: 0.7 }] });
   const [exportProgress, setExportProgress] = useState(0);
   const [scenes, setScenes] = useState<Record<string, { volume: number; speed: number }>>({});
@@ -177,10 +199,10 @@ export default function MixerScreen() {
   }, []);
 
   useEffect(() => {
-    const signature = JSON.stringify([liveMixer.master, liveMixer.echo, liveMixer.delay, liveMixer.bass, liveMixer.mid, liveMixer.treble, fx.reverb, fx.compressor, fx.eq, eq31, noiseGate, expander, dynamicEq, transientShaper, restoration, humRemoval, voiceProcessing, sidechain, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth]);
+    const signature = JSON.stringify([liveMixer.master, liveMixer.echo, liveMixer.delay, liveMixer.bass, liveMixer.mid, liveMixer.treble, fx.reverb, fx.compressor, fx.eq, eq31, noiseGate, expander, dynamicEq, transientShaper, restoration, humRemoval, voiceProcessing, sidechain, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth, studioReverbMode]);
     if (signature === lastProfessionalSignature.current) return;
     lastProfessionalSignature.current = signature;
-    professionalSession.current?.apply(liveMixer, fx);
+    professionalSession.current?.apply(liveMixer, fx, studioReverbMode);
     professionalSession.current?.setNoiseGate(noiseGate);
     professionalSession.current?.setExpander(expander);
     professionalSession.current?.setDynamicEq(dynamicEq);
@@ -195,7 +217,7 @@ export default function MixerScreen() {
     eq31.forEach((gain, index) => professionalSession.current?.setEqBandAdvanced(index, EQ_FREQUENCIES[index], gain, 0.707, gain !== 0, 0));
     professionalSession.current?.setRouting(-60 + auxSend * 60, (auxReturn - 0.5) * 24, stereoWidth * 2);
     professionalSession.current?.setRoutingAdvanced(0, -60 + auxSend * 60, (auxReturn - 0.5) * 24, auxSend);
-  }, [liveMixer, fx, eq31, noiseGate, expander, dynamicEq, transientShaper, restoration, humRemoval, voiceProcessing, sidechain, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth]);
+  }, [liveMixer, fx, eq31, noiseGate, expander, dynamicEq, transientShaper, restoration, humRemoval, voiceProcessing, sidechain, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth, studioReverbMode]);
 
   useEffect(() => {
     const timer = setTimeout(() => { void savePersistedMixerState(liveMixer); }, 180);
@@ -322,6 +344,7 @@ export default function MixerScreen() {
 
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: 120 }} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <WorkspaceTabs active={workspace} onSelect={focusWorkspace} />
+    {workspace === 'studio' && <View onLayout={rememberSection('studio')} style={{ marginTop: 16, padding: 16, borderRadius: 20, backgroundColor: '#111827', borderWidth: 1, borderColor: '#475569' }}><ProStudioPanel selectedId={proPresetId} onSelect={applyProStudioPreset} modules={proModules} onToggle={toggleProModule} /></View>}
     <View style={{ flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' }}><View><AppText variant="display">MUSIC MIXER</AppText><AppText variant="caption" color="secondary">PLAYBACK CONSOLE • MASTER • MONITOR</AppText></View><View accessibilityLabel="شعار الميكسر" style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="musical-notes" size={25} color="#FFF" /></View></View>
     <View style={{ marginTop: 16, padding: 16, borderRadius: 20, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.primary }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><View style={{ flex: 1, alignItems: 'flex-end' }}><AppText variant="body" style={{ fontFamily: 'Cairo-SemiBold' }}>{trackTitle}</AppText><AppText variant="caption" color="secondary">{cached ? 'محفوظ أوفلاين' : 'بث مباشر / جاري التخزين'} • {formatTime(progress.position)} / {formatTime(progress.duration)}</AppText></View><Ionicons name={cached ? 'cloud-done' : 'radio'} size={24} color={cached ? '#36C275' : theme.colors.primary} /></View><View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 10, marginTop: 16 }}><AppText variant="caption">MASTER</AppText><Slider value={volume} onChange={updateVolume} width={Math.min(210, Math.max(150, width - 150))} label="مستوى الصوت الرئيسي" /><AppText variant="caption" color="tertiary">{Math.round(volume * 100)}%</AppText></View></View>
     <View onLayout={rememberSection('console')} style={{ marginTop: 22, marginBottom: 10, flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="title">DUAL DECK REMIX</AppText><AppText variant="caption" color="tertiary">A/B • CROSSFADE • SYNC</AppText></View><View style={{ flexDirection: compact ? 'column' : 'row', gap: 10 }}>{deckCard('A', deckA, '#FF6B5E')}{deckCard('B', deckB, '#57B9E8')}</View><View style={{ marginTop: 12, padding: 14, borderRadius: 16, backgroundColor: theme.colors.surface }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}><AppText variant="caption">CROSSFADER</AppText><AppText variant="caption" color="tertiary">A ← MIX → B</AppText></View><Slider value={crossfade} onChange={updateCrossfade} width={compact ? width - 64 : Math.min(width - 64, 520)} /><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', marginTop: 4 }}><AppText variant="caption" color="tertiary">DECK B</AppText><AppText variant="caption" color="tertiary">DECK A</AppText></View></View><View style={{ flexDirection: 'row-reverse', justifyContent: 'center', marginTop: 10 }}><ActionButton icon={remixPlaying ? 'pause' : 'play'} label={remixPlaying ? 'إيقاف Remix' : 'تشغيل Remix'} onPress={() => { void toggleRemix(); }} active={remixPlaying} /><ActionButton icon="stop" label="إيقاف" onPress={() => { void stopRemix(); setRemixPlaying(false); }} /><ActionButton icon="download" label={exporting ? `${Math.round(exportProgress)}%` : 'Export'} onPress={() => { void exportCurrentRemix(); }} active={exporting} /><ActionButton icon="musical-notes" label={nativeExporting ? 'JUCE…' : 'JUCE WAV'} onPress={() => { void exportNativeDsp(); }} active={nativeExporting} /><ActionButton icon={realtimeNative ? 'stop-circle' : 'radio'} label={realtimeNative ? 'STOP LIVE' : 'LIVE JUCE'} onPress={toggleRealtimeNative} active={realtimeNative} /></View>
