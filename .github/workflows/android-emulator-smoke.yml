@@ -16,7 +16,11 @@ jobs:
       - name: Download last successful APK artifact
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 50699362919 --repo "${{ github.repository }}" --name nour-alhayat-release-apk --dir apk
+        run: |
+          run_id="$(gh run list --repo "${{ github.repository }}" --workflow android-local.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          test -n "$run_id"
+          echo "Using successful Android build $run_id"
+          gh run download "$run_id" --repo "${{ github.repository }}" --name nour-alhayat-release-apk --dir apk
       - name: Install and launch APK
         uses: reactivecircus/android-emulator-runner@v2
         with:
