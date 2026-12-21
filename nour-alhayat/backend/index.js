@@ -13,6 +13,7 @@ const { ProviderRegistry, createCachedLyricsProvider, createBraveProvider, creat
 const { expandQuery } = require('./hymnsearch/queryExpansion');
 const { SearchIndex } = require('./hymnsearch/searchIndex');
 const { JobQueue } = require('./hymnsearch/jobQueue');
+const { AudioWorkerPool } = require('./audioWorkers/pool');
 let ytdlClient = null;
 let ytdlModulePromise = null;
 function fastYtdlUrl(input) {
@@ -72,6 +73,7 @@ for (const source of configuredCopticSources) {
 }
 const hymnIndex = new SearchIndex(path.join(metadataCacheDir, 'hymn-search-index.json'));
 const hymnJobs = new JobQueue({ concurrency: Number(process.env.HYMNSEARCH_JOB_CONCURRENCY || 1) });
+const audioWorkers = new AudioWorkerPool({ rootDir: mediaCacheDir, concurrency: Number(process.env.AUDIO_WORKER_CONCURRENCY || 1) });
 app.use(cors({ origin: process.env.HYMNS_ALLOWED_ORIGIN || '*' }));
 
 async function cleanupDownloadTemps(maxAgeMs = 24 * 60 * 60 * 1000) {
@@ -291,6 +293,16 @@ app.post('/api/v1/jobs/index', express.json({ limit: '16kb' }), (req, res) => {
 });
 app.get('/api/v1/jobs', (_req, res) => res.json({ jobs: hymnJobs.list() }));
 app.get('/api/v1/jobs/:id', (req, res) => { const job = hymnJobs.get(req.params.id); return job ? res.json(job) : res.status(404).json({ error: 'job not found' }); });
+app.post('/api/v1/audio-workers/jobs', express.json({ limit: '32kb' }), (req, res) => {
+  const { provider, inputPath, outputPath, modelPath } = req.body || {};
+  if (!provider || !inputPath || !outputPath) return res.status(400).json({ error: 'provider, inputPath and outputPath are required' });
+  try {
+    const id = audioWorkers.enqueue({ provider, inputPath, outputPath, modelPath });
+    return res.status(202).json({ id, status: 'queued', provider });
+  } catch (error) { return res.status(400).json({ error: error.message }); }
+});
+app.get('/api/v1/audio-workers/jobs', (_req, res) => res.json({ jobs: audioWorkers.list() }));
+app.get('/api/v1/audio-workers/jobs/:id', (req, res) => { const job = audioWorkers.get(req.params.id); return job ? res.json(job) : res.status(404).json({ error: 'audio worker job not found' }); });
 app.get('/api/stream', proxyStream);
 app.get('/api/video-stream', proxyMuxedVideo);
 

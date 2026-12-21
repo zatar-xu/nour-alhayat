@@ -74,6 +74,7 @@ jobs:
           node backend/hymnsearch.test.js
           node backend/hymnsearch.integration.test.js
           node backend/lyricsRuntime.test.js
+          node backend/audioWorkers/pool.test.js
       - name: Upload native test artifacts
         if: always()
         uses: actions/upload-artifact@v4
