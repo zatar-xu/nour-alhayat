@@ -24,7 +24,10 @@ target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
   ../../../../../shared
   ../../../../../native/audio-core/include
 )
-target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE
+# React Native's generated CMake uses the legacy/plain target_link_libraries
+# signature. Keep this call plain as well; mixing plain and keyword signatures
+# makes CMake reject the native target before compilation starts.
+target_link_libraries(${CMAKE_PROJECT_NAME}
   juce::juce_audio_devices
   juce::juce_audio_formats
   juce::juce_dsp
