@@ -491,7 +491,9 @@ async function fetchTimed(url, init, timeoutMs) {
 }
 
 async function resolveCaptionLyrics(videoId, title = '') {
-  const cachedLyrics = await readPersistent('captions', videoId);
+  // Version the lyric cache after tightening source validation; this prevents
+  // an earlier catalog-page false positive from surviving a deployment.
+  const cachedLyrics = await readPersistent('captions-v2', videoId);
   if (cachedLyrics?.lines?.length) return cachedLyrics;
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
@@ -541,7 +543,7 @@ app.get('/api/lyrics', async (req, res) => {
       return captions || await resolveCatalogLyrics(title, artist);
     });
     if (!result) return res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
-    void writePersistent('captions', videoId, result);
+    void writePersistent('captions-v2', videoId, result);
     return res.json(result);
   } catch (error) {
     console.error('Lyrics captions error:', error);
