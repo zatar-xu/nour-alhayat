@@ -4,9 +4,9 @@ import { DownloadedHymn } from '@/types/hymn';
 const LIBRARY_FILE = `${FileSystem.documentDirectory}hymns-library.json`;
 
 export async function getLibrary(): Promise<DownloadedHymn[]> {
-  const info = await FileSystem.getInfoAsync(LIBRARY_FILE);
-  if (!info.exists) return [];
   try {
+    const info = await FileSystem.getInfoAsync(LIBRARY_FILE);
+    if (!info.exists) return [];
     const parsed: unknown = JSON.parse(await FileSystem.readAsStringAsync(LIBRARY_FILE));
     return Array.isArray(parsed) ? parsed as DownloadedHymn[] : [];
   } catch { return []; }
