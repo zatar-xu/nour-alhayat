@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+// Railway source is rooted at /nour-alhayat/backend for the monorepo deploy.
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
