@@ -447,10 +447,10 @@ async function fetchDirectArabicHymnSources(title, artist) {
       try { return new URL(match[1], searchUrl).href; } catch { return null; }
     }).filter((url) => url && /tasbeha\.org\/hymn_library\/view\/|st-takla\.org\/.*(?:Lyrics|lyrics).*\.html|arabchurch\.com\/.*tranem/i.test(url));
     const titleTokens = normalizeForMatch(title).split(/\s+/).filter((token) => token.length > 2);
-    const links = allLinks.sort((a, b) => {
-      const score = (url) => titleTokens.reduce((total, token) => total + (normalizeForMatch(decodeURIComponent(url)).includes(token) ? 1 : 0), 0);
-      return score(b) - score(a);
-    }).slice(0, 4);
+    const score = (url) => titleTokens.reduce((total, token) => total + (normalizeForMatch(decodeURIComponent(url)).includes(token) ? 1 : 0), 0);
+    const links = allLinks.filter((url) => {
+      try { return !(/arabchurch\.com/i.test(url) && new URL(url).pathname.replace(/\/$/, '').endsWith('/tranemlyrics')); } catch { return false; }
+    }).filter((url) => score(url) > 0).sort((a, b) => score(b) - score(a)).slice(0, 4);
     for (const link of links) {
       const page = await fetchTimed(link, { headers }, 3500);
       if (!page.ok) continue;
