@@ -11,7 +11,7 @@ const PROVIDERS = {
 function run(job) {
   const provider = PROVIDERS[job.provider];
   if (!provider) throw new Error(`unsupported audio worker: ${job.provider}`);
-  const command = process.env[provider.command] || (job.provider === 'deepfilternet' || job.provider === 'demucs' ? 'python3' : null);
+  const command = process.env[provider.command] || (['rnnoise', 'deepfilternet', 'demucs'].includes(job.provider) ? 'python3' : null);
   if (!command) throw new Error(`${job.provider} worker is not configured`);
   const configuredArgs = process.env[provider.args]
     ? JSON.parse(process.env[provider.args])

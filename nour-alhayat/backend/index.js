@@ -303,6 +303,11 @@ app.post('/api/v1/audio-workers/jobs', express.json({ limit: '32kb' }), (req, re
 });
 app.get('/api/v1/audio-workers/jobs', (_req, res) => res.json({ jobs: audioWorkers.list() }));
 app.get('/api/v1/audio-workers/jobs/:id', (req, res) => { const job = audioWorkers.get(req.params.id); return job ? res.json(job) : res.status(404).json({ error: 'audio worker job not found' }); });
+app.get('/api/v1/audio-workers/metrics', (_req, res) => res.json({
+  process: { cpuUserMicros: process.cpuUsage().user, cpuSystemMicros: process.cpuUsage().system, rssBytes: process.memoryUsage().rss, heapUsedBytes: process.memoryUsage().heapUsed, uptimeSeconds: process.uptime() },
+  jobs: audioWorkers.list().slice(0, 20),
+  native: 'Use the native mixer performanceMetrics() for callback latency and buffer underruns.',
+}));
 app.get('/api/stream', proxyStream);
 app.get('/api/video-stream', proxyMuxedVideo);
 
