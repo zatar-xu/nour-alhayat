@@ -76,3 +76,33 @@ jobs:
           path: nour-alhayat/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  android-smoke:
+    name: Android cold-start smoke test
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nour-alhayat-release-apk
+          path: apk
+      - name: Install and launch release APK on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: |
+            set -eux
+            adb install -r apk/*.apk
+            adb logcat -c
+            adb shell am force-stop com.personal.nouralhayat
+            adb shell am start -W -n com.personal.nouralhayat/.MainActivity
+            sleep 12
+            adb shell pidof com.personal.nouralhayat
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|com.personal.nouralhayat'
