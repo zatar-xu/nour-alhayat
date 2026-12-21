@@ -9,7 +9,7 @@ const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
 const { resolveLastFallback } = require('./last-fallback');
 const { createSharedLyricsRequest } = require('./lyricsRuntime');
-const { ProviderRegistry, createCachedLyricsProvider, createBraveProvider, createLrclibProvider, createLyricsOvhProvider, createDuckDuckGoProvider, createCopticSourceProvider } = require('./hymnsearch/providerRegistry');
+const { ProviderRegistry, createCachedLyricsProvider, createBraveProvider, createLrclibProvider, createLyricsOvhProvider, createKaralyrProvider, createSyntaxlyProvider, createDuckDuckGoProvider, createCopticSourceProvider } = require('./hymnsearch/providerRegistry');
 const { expandQuery } = require('./hymnsearch/queryExpansion');
 const { SearchIndex } = require('./hymnsearch/searchIndex');
 const { JobQueue } = require('./hymnsearch/jobQueue');
@@ -42,9 +42,12 @@ hymnSearch.register(createCachedLyricsProvider(metadataCacheDir));
 hymnSearch.register(createBraveProvider(process.env.BRAVE_SEARCH_API_KEY));
 hymnSearch.register(createLrclibProvider());
 hymnSearch.register(createLyricsOvhProvider());
+hymnSearch.register(createKaralyrProvider());
+hymnSearch.register(createSyntaxlyProvider());
 hymnSearch.register(createDuckDuckGoProvider());
+const copticProviderIds = [];
 for (const source of String(process.env.HYMNSEARCH_COPTIC_SOURCES || '').split(',').map((value) => value.trim()).filter(Boolean)) {
-  try { const parsed = new URL(source); hymnSearch.register(createCopticSourceProvider({ id: `coptic-${parsed.hostname}`, baseUrl: source, allowedHost: parsed.hostname })); } catch { console.warn(`Ignoring invalid Coptic source URL: ${source}`); }
+  try { const parsed = new URL(source); const id = `coptic-${parsed.hostname}`; hymnSearch.register(createCopticSourceProvider({ id, baseUrl: source, allowedHost: parsed.hostname })); copticProviderIds.push(id); } catch { console.warn(`Ignoring invalid Coptic source URL: ${source}`); }
 }
 const hymnIndex = new SearchIndex(path.join(metadataCacheDir, 'hymn-search-index.json'));
 const hymnJobs = new JobQueue({ concurrency: Number(process.env.HYMNSEARCH_JOB_CONCURRENCY || 1) });
@@ -320,28 +323,96 @@ function plainLyricLines(text) {
   return chunks.map((textLine, index) => ({ text: textLine, startMs: index * 5000, endMs: (index + 1) * 5000 }));
 }
 
+function lyricCandidate(source, item = {}) {
+  const syncedLyrics = item.syncedLyrics || item.synced_lyrics || item.lrc || '';
+  const plainLyrics = item.plainLyrics || item.plain_lyrics || item.lyrics || '';
+  const lines = parseLrcText(syncedLyrics);
+  const plain = String(plainLyrics || lines.map((line) => line.text).join('\n')).trim();
+  if (lines.length < 2 && plain.length < 30) return null;
+  return {
+    source,
+    provider: source,
+    synced: lines.length > 0,
+    wordSynced: Boolean(item.hasWordSync || item.wordSynced || /<\d{1,2}:\d{2}(?:\.\d+)?/.test(syncedLyrics)),
+    instrumental: Boolean(item.instrumental),
+    lines: lines.length ? lines : plainLyricLines(plain),
+    plainLyrics: plain,
+  };
+}
+
+function lyricQuality(candidate) {
+  if (!candidate) return -1;
+  const lineCount = candidate.lines?.length || 0;
+  const chars = candidate.plainLyrics?.length || 0;
+  return (candidate.wordSynced ? 500 : 0) + (candidate.synced ? 300 : 0) + Math.min(chars, 400) + Math.min(lineCount * 5, 100);
+}
+
+async function fetchLrclibLyrics(title, artist) {
+  const headers = { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0 (hymn lyrics resolver)' };
+  const exact = await fetchTimed(`https://lrclib.net/api/get?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist || '')}`, { headers }, 4500);
+  if (exact.ok) {
+    const candidate = lyricCandidate('lrclib', await exact.json());
+    if (candidate) return candidate;
+  }
+  const search = await fetchTimed(`https://lrclib.net/api/search?q=${encodeURIComponent(`${title} ${artist || ''}`)}`, { headers }, 4500);
+  if (!search.ok) return null;
+  const items = await search.json();
+  return (Array.isArray(items) ? items.slice(0, 8) : [])
+    .map((item) => lyricCandidate('lrclib', item)).filter(Boolean)
+    .sort((a, b) => lyricQuality(b) - lyricQuality(a))[0] || null;
+}
+
+async function fetchKaralyrLyrics(title, artist) {
+  const headers = { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0', 'X-Karalyr-Client': 'nour-alhayat/1.0' };
+  const exact = await fetchTimed(`https://karalyr.com/api/get?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist || '')}`, { headers }, 4500);
+  if (exact.ok) return lyricCandidate('karalyr', await exact.json());
+  const search = await fetchTimed(`https://karalyr.com/api/search?q=${encodeURIComponent(`${title} ${artist || ''}`)}`, { headers }, 4500);
+  if (!search.ok) return null;
+  const body = await search.json();
+  const records = Array.isArray(body) ? body : (body.results || body.tracks || []);
+  return records.map((item) => lyricCandidate('karalyr', item)).filter(Boolean).sort((a, b) => lyricQuality(b) - lyricQuality(a))[0] || null;
+}
+
+async function fetchLyricsOvh(title, artist) {
+  if (!artist) return null;
+  const response = await fetchTimed(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0' } }, 4500);
+  if (!response.ok) return null;
+  const body = await response.json();
+  return lyricCandidate('lyrics.ovh', { lyrics: body.lyrics });
+}
+
+async function fetchLyricsSyntaxly(title, artist) {
+  const query = `${artist || ''} ${title}`.trim();
+  if (!query) return null;
+  const response = await fetchTimed(`https://lyrics.syntaxly.xyz/search/${encodeURIComponent(query)}?type=plain`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0' } }, 4500);
+  if (!response.ok) return null;
+  const body = await response.json();
+  return lyricCandidate('lyrics.syntaxly.xyz', body);
+}
+
 async function resolveCatalogLyrics(title, artist) {
   if (!title) return null;
-  const query = `track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist || '')}`;
-  try {
-    const exact = await fetchTimed(`https://lrclib.net/api/get?${query}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0' } }, 4000);
-    if (exact.ok) {
-      const item = await exact.json();
-      const lines = parseLrcText(item.syncedLyrics || '');
-      const plain = item.plainLyrics || lines.map((line) => line.text).join('\n');
-      if (lines.length || plain.length > 20) return { source: 'lrclib', synced: lines.length > 0, wordSynced: false, instrumental: Boolean(item.instrumental), lines, plainLyrics: plain };
-    }
-  } catch (error) { console.warn('LRCLIB exact lookup failed:', error.message); }
-  try {
-    const response = await fetchTimed(`https://lrclib.net/api/search?q=${encodeURIComponent(`${title} ${artist || ''}`)}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0' } }, 4000);
-    if (!response.ok) return null;
-    const items = await response.json();
-    for (const item of Array.isArray(items) ? items.slice(0, 5) : []) {
-      const lines = parseLrcText(item.syncedLyrics || '');
-      const plain = item.plainLyrics || lines.map((line) => line.text).join('\n');
-      if (lines.length || plain.length > 20) return { source: 'lrclib', synced: lines.length > 0, wordSynced: false, instrumental: Boolean(item.instrumental), lines, plainLyrics: plain };
-    }
-  } catch (error) { console.warn('LRCLIB search failed:', error.message); }
+  const providers = [
+    ['lrclib', () => fetchLrclibLyrics(title, artist)],
+    ['karalyr', () => fetchKaralyrLyrics(title, artist)],
+    ['lyrics.ovh', () => fetchLyricsOvh(title, artist)],
+    ['lyrics.syntaxly.xyz', () => fetchLyricsSyntaxly(title, artist)],
+  ];
+  const settled = await Promise.allSettled(providers.map(([, run]) => run()));
+  const candidates = settled.flatMap((result, index) => {
+    if (result.status === 'fulfilled' && result.value) return [result.value];
+    if (result.status === 'rejected') console.warn(`${providers[index][0]} lookup failed:`, result.reason?.message || result.reason);
+    return [];
+  });
+  const bestCatalog = candidates.sort((a, b) => lyricQuality(b) - lyricQuality(a))[0];
+  if (bestCatalog) return bestCatalog;
+  if (copticProviderIds.length) {
+    try {
+      const response = await hymnSearch.search(`${artist || ''} ${title}`.trim(), { providers: copticProviderIds, limit: 5, timeoutMs: 6500 });
+      const coptic = response.results.map((item) => lyricCandidate(item.source?.provider || 'coptic-source', item.lyrics || {})).filter(Boolean).sort((a, b) => lyricQuality(b) - lyricQuality(a))[0];
+      if (coptic) return coptic;
+    } catch (error) { console.warn('Coptic source lookup failed:', error.message); }
+  }
   return null;
 }
 
@@ -357,19 +428,33 @@ async function getYoutubeCaptionTrack(videoId) {
   return {
     url: track?.base_url ? `${track.base_url}&fmt=vtt` : null,
     description: info.basic_info?.short_description || info.basic_info?.description || '',
+    title: info.basic_info?.title || '',
+    artist: info.basic_info?.author || info.basic_info?.channel?.name || '',
   };
 }
 
-function extractDescriptionLyrics(description) {
+function extractDescriptionLyrics(description, expectedTitle = '') {
   const raw = String(description || '').replace(/\r/g, '').trim();
   if (raw.length < 30) return null;
   const marker = raw.match(/(?:كلمات(?:\s+الترنيمة)?|lyrics)\s*:?/i);
+  // A YouTube description is often promotional copy, not lyrics. Only accept
+  // an unmarked description when it identifies the requested track; this keeps
+  // a mismatched video title from becoming fake hymn lyrics.
+  if (!marker && expectedTitle) {
+    const titleTokens = normalizeForMatch(expectedTitle).split(/\s+/).filter((token) => token.length > 2);
+    const descriptionText = normalizeForMatch(raw);
+    if (titleTokens.length && !titleTokens.every((token) => descriptionText.includes(token))) return null;
+  }
   const body = (marker ? raw.slice(marker.index + marker[0].length) : raw)
     .split(/(?:\n_{3,}|\nFollow us|\nتابعونا|\n#)/i)[0]
     .replace(/https?:\/\/\S+/g, '')
     .replace(/\n{3,}/g, '\n')
     .trim();
   return body.length >= 30 ? { source: 'youtube', synced: false, wordSynced: false, instrumental: false, lines: plainLyricLines(body), plainLyrics: body } : null;
+}
+
+function normalizeForMatch(value) {
+  return String(value || '').normalize('NFKC').toLocaleLowerCase().replace(/[\u064B-\u065F\u0670]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/[ى]/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 const CAPTION_TIMEOUT_MS = Number(process.env.LYRICS_CAPTION_TIMEOUT_MS || 20_000);
@@ -384,7 +469,7 @@ async function fetchTimed(url, init, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-async function resolveCaptionLyrics(videoId) {
+async function resolveCaptionLyrics(videoId, title = '') {
   const cachedLyrics = await readPersistent('captions', videoId);
   if (cachedLyrics?.lines?.length) return cachedLyrics;
   const url = `https://www.youtube.com/watch?v=${videoId}`;
@@ -400,7 +485,7 @@ async function resolveCaptionLyrics(videoId) {
         if (lines.length) return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
       }
     }
-    const descriptionLyrics = extractDescriptionLyrics(youtubeSource?.description);
+    const descriptionLyrics = extractDescriptionLyrics(youtubeSource?.description, title);
     if (descriptionLyrics) return descriptionLyrics;
   } catch (captionError) { console.warn('youtubei captions failed:', captionError.message); }
   try {
@@ -416,7 +501,9 @@ async function resolveCaptionLyrics(videoId) {
   } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); }
   try {
     const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-description', `https://www.youtube.com/watch?v=${videoId}`], { maxBuffer: 512 * 1024, timeout: 10_000 });
-    const descriptionLyrics = extractDescriptionLyrics(stdout);
+    let descriptionPayload;
+    try { descriptionPayload = JSON.parse(stdout.trim()); } catch { descriptionPayload = { description: stdout }; }
+    const descriptionLyrics = extractDescriptionLyrics(descriptionPayload.description, title || descriptionPayload.title);
     if (descriptionLyrics) return descriptionLyrics;
   } catch (descriptionError) { console.warn('yt-dlp description lookup failed:', descriptionError.message); }
   return null;
@@ -429,7 +516,7 @@ app.get('/api/lyrics', async (req, res) => {
   const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
   try {
     const result = await sharedLyricsRequest('captions', videoId, async () => {
-      const captions = await resolveCaptionLyrics(videoId);
+      const captions = await resolveCaptionLyrics(videoId, title);
       return captions || await resolveCatalogLyrics(title, artist);
     });
     if (!result) return res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });

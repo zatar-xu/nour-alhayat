@@ -134,7 +134,11 @@ def main() -> int:
                         return 0
                 return 4
             if get_description:
-                print(info.get("description") or "")
+                print(json.dumps({
+                    "title": info.get("title") or "",
+                    "artist": info.get("artist") or info.get("uploader") or "",
+                    "description": info.get("description") or "",
+                }, ensure_ascii=False))
                 return 0
             if get_url:
                 for item in info.get("requested_formats", [info]):

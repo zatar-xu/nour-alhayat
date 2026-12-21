@@ -71,6 +71,30 @@ function createLyricsOvhProvider(fetchImpl = fetch) {
   }, async health() { return { ok: true, mode: 'public-api', keyRequired: false }; } };
 }
 
+function createKaralyrProvider(fetchImpl = fetch) {
+  return { id: 'karalyr', async search(query, options = {}) {
+    const response = await fetchImpl(`https://karalyr.com/api/search?q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0', 'X-Karalyr-Client': 'nour-alhayat/1.0' }, signal: AbortSignal.timeout(options.timeoutMs || 7000) });
+    if (!response.ok) throw new Error(`Karalyr HTTP ${response.status}`);
+    const body = await response.json();
+    const records = Array.isArray(body) ? body : (body.results || body.tracks || []);
+    return records.slice(0, options.limit || 10).map((item) => {
+      const text = item.plainLyrics || item.plain_lyrics || item.syncedLyrics || '';
+      return { id: `karalyr:${item.id || canonicalUrl(`https://karalyr.com/track/${item.trackName || item.track_name || query}`)}`, title: item.trackName || item.track_name || query, description: item.artistName || item.artist_name || '', language: detectLanguage(text), lyrics: { source: 'karalyr', synced: Boolean(item.syncedLyrics || item.synced_lyrics), wordSynced: Boolean(item.hasWordSync), plainLyrics: item.plainLyrics || item.plain_lyrics || undefined }, synchronized: Boolean(item.syncedLyrics || item.synced_lyrics), source: { provider: 'karalyr', url: 'https://karalyr.com/docs', attribution: 'Karalyr public API' } };
+    });
+  }, async health() { return { ok: true, mode: 'public-api', keyRequired: false }; } };
+}
+
+function createSyntaxlyProvider(fetchImpl = fetch) {
+  return { id: 'lyrics-syntaxly', async search(query, options = {}) {
+    const response = await fetchImpl(`https://lyrics.syntaxly.xyz/search/${encodeURIComponent(query)}?type=plain`, { headers: { Accept: 'application/json', 'User-Agent': 'NourAlHayat/1.0' }, signal: AbortSignal.timeout(options.timeoutMs || 7000) });
+    if (!response.ok) throw new Error(`Syntaxly lyrics HTTP ${response.status}`);
+    const body = await response.json();
+    const text = body.lyrics || body.plainLyrics || body.plain_lyrics || '';
+    if (!text) return [];
+    return [{ id: `syntaxly:${query}`, title: query, description: '', language: detectLanguage(text), lyrics: { source: 'lyrics.syntaxly.xyz', synced: false, wordSynced: false, plainLyrics: text }, synchronized: false, source: { provider: 'lyrics-syntaxly', url: 'https://lyrics.syntaxly.xyz', attribution: 'Syntaxly public lyrics API' } }];
+  }, async health() { return { ok: true, mode: 'public-api', keyRequired: false }; } };
+}
+
 function createDuckDuckGoProvider(fetchImpl = fetch) {
   return { id: 'duckduckgo-html', async search(query, options = {}) {
     const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(`${query} ترنيمة كلمات`)}`;
@@ -95,8 +119,20 @@ function createCopticSourceProvider({ id, baseUrl, allowedHost, fetchImpl = fetc
     if (!isSafePublicUrl(url, [allowedHost])) return [];
     const response = await fetchImpl(url, { headers: { Accept: 'text/html', 'User-Agent': 'NourAlHayat/1.0' }, signal: AbortSignal.timeout(options.timeoutMs || 8000) });
     if (!response.ok) throw new Error(`${id} HTTP ${response.status}`);
-    return [];
+    const html = await response.text();
+    const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>|<\/div>|<\/li>|<\/tr>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+      .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+      .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+    const queryTokens = normalizeText(query).split(/\s+/).filter((token) => token.length > 2);
+    const lines = text.split(/\n+/).map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => line.length >= 3 && line.length <= 240);
+    const matched = lines.filter((line) => queryTokens.length === 0 || queryTokens.some((token) => normalizeText(line).includes(token)));
+    const lyricLines = (matched.length >= 3 ? matched : lines.filter((line) => /[\u0600-\u06ffⲀ-⳿]/u.test(line))).slice(0, 120);
+    if (lyricLines.length < 3) return [];
+    const plainLyrics = lyricLines.join('\n');
+    return [{ id: `${id}:${canonicalUrl(url)}`, title: query, description: 'Coptic source page', language: detectLanguage(plainLyrics), lyrics: { source: id, synced: false, wordSynced: false, plainLyrics }, synchronized: false, source: { provider: id, url, attribution: `Configured Coptic source (${allowedHost})` } }];
   }, async health() { return { ok: true, mode: 'configured-public-source', keyRequired: false, baseUrl }; } };
 }
 
-module.exports = { ProviderRegistry, createCachedLyricsProvider, createBraveProvider, createLrclibProvider, createLyricsOvhProvider, createDuckDuckGoProvider, createCopticSourceProvider };
+module.exports = { ProviderRegistry, createCachedLyricsProvider, createBraveProvider, createLrclibProvider, createLyricsOvhProvider, createKaralyrProvider, createSyntaxlyProvider, createDuckDuckGoProvider, createCopticSourceProvider };
