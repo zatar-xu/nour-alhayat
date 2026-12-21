@@ -626,6 +626,7 @@ app.get('/api/lyrics', async (req, res) => {
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
   const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
   const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
+  const sourceLyrics = typeof req.query.sourceLyrics === 'string' ? req.query.sourceLyrics.trim() : '';
   try {
     const result = await sharedLyricsRequest('captions', videoId, async () => {
       const captions = await resolveCaptionLyrics(videoId, title);
@@ -708,9 +709,11 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
     const result = await sharedLyricsRequest(`whisper:${videoId}:${normalizeForMatch(title)}:${normalizeForMatch(artist)}`, videoId, () => resolveWhisperLyrics(videoId));
     if (!result) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
     if (title) {
-      const source = /[\u0600-\u06ff]/u.test(title)
-        ? await Promise.race([fetchDirectArabicHymnSources(title, artist), new Promise((resolve) => setTimeout(() => resolve(null), 8000))])
-        : await resolveCatalogLyrics(title, artist);
+      const source = sourceLyrics
+        ? { source: 'arabic-source', synced: false, wordSynced: false, instrumental: false, lines: plainLyricLines(sourceLyrics), plainLyrics: sourceLyrics }
+        : /[\u0600-\u06ff]/u.test(title)
+          ? await Promise.race([fetchDirectArabicHymnSources(title, artist), new Promise((resolve) => setTimeout(() => resolve(null), 8000))])
+          : await resolveCatalogLyrics(title, artist);
       const aligned = alignSourceLyricsToWhisper(source, result);
       if (aligned) return res.json(aligned);
     }

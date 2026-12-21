@@ -78,9 +78,9 @@ async function fetchYoutubeCaptions(videoId: string, title: string, artist: stri
   return isUsableLyrics(body) ? { ...body, source: 'youtube', synced: true } : null;
 }
 
-async function fetchLocalWhisper(videoId: string, title = '', artist = ''): Promise<HymnLyrics | null> {
+async function fetchLocalWhisper(videoId: string, title = '', artist = '', sourceLyrics = ''): Promise<HymnLyrics | null> {
   if (!BACKEND) return null;
-  const query = `videoId=${encodeURIComponent(videoId)}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`;
+  const query = `videoId=${encodeURIComponent(videoId)}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}&sourceLyrics=${encodeURIComponent(sourceLyrics)}`;
   const response = await fetchWithTimeout(`${BACKEND}/api/lyrics/transcribe?${query}`, undefined, 90_000).catch(() => null);
   if (!response?.ok) return null;
   const body = await response.json() as unknown;
@@ -111,7 +111,7 @@ async function loadHymnLyrics(input: { videoId: string; title: string; artist?: 
   const candidates = results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
   const current = candidates.sort((a, b) => score(b) - score(a))[0];
   if (transcribe && (!current || !current.lyrics.synced)) {
-    const whisper = await fetchLocalWhisper(input.videoId, title, artist);
+    const whisper = await fetchLocalWhisper(input.videoId, title, artist, current?.lyrics.plainLyrics || '');
     if (whisper) candidates.push({ lyrics: whisper, priority: 75 });
   }
   const best = candidates.sort((a, b) => score(b) - score(a))[0]?.lyrics ?? null;
