@@ -1,0 +1,38 @@
+name: Android APK emulator smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download last successful APK artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 50699362919 --repo "${{ github.repository }}" --name nour-alhayat-release-apk --dir apk
+      - name: Install and launch APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: |
+            set -eux
+            adb install -r apk/*.apk
+            adb logcat -c
+            adb shell am force-stop com.personal.nouralhayat
+            adb shell am start -W -n com.personal.nouralhayat/.MainActivity
+            sleep 12
+            adb shell pidof com.personal.nouralhayat
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|com.personal.nouralhayat'
