@@ -721,7 +721,7 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
   } catch (error) {
     console.error('Local Whisper error:', error);
     const timedOut = error?.code === 'ETIMEDOUT' || /timeout/i.test(error?.message || '');
-    return res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'انتهت مهلة تحويل الصوت إلى كلمات' : 'تعذر تشغيل Whisper المحلي' });
+    return res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'انتهت مهلة تحويل الصوت إلى كلمات' : 'تعذر تشغيل Whisper المحلي', detail: String(error?.message || error) });
   }
 });
 
