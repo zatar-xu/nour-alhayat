@@ -424,8 +424,7 @@ function extractArabicContent(html, sourceTitle = '') {
   const source = String(html || '');
   const arabicBlocks = [...source.matchAll(/<[^>]+class=["'][^"']*?(?:hp-prose-ar|arabictext|lyrics|lyric)[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/gi)]
     .map((match) => htmlToReadableLines(match[1])).flat();
-  const lines = (arabicBlocks.length >= 4 ? arabicBlocks : htmlToReadableLines(source))
-    .filter((line) => /[\u0600-\u06ff]/u.test(line));
+  const lines = arabicBlocks.filter((line) => /[\u0600-\u06ff]/u.test(line));
   const tokens = normalizeForMatch(sourceTitle).split(/\s+/).filter((token) => token.length > 2);
   const plain = lines.join('\n');
   if (tokens.length >= 2 && !tokens.every((token) => normalizeForMatch(plain).includes(token))) return null;
@@ -441,7 +440,7 @@ async function fetchDirectArabicHymnSources(title, artist) {
     `https://arabchurch.com/tranemlyrics/`,
   ];
   const results = await Promise.allSettled(endpoints.map(async (searchUrl) => {
-    const response = await fetchTimed(searchUrl, { headers }, 7000);
+    const response = await fetchTimed(searchUrl, { headers }, 3500);
     if (!response.ok) return null;
     const html = await response.text();
     const allLinks = [...html.matchAll(/href=["']([^"']+)["']/gi)].map((match) => {
@@ -451,9 +450,9 @@ async function fetchDirectArabicHymnSources(title, artist) {
     const links = allLinks.sort((a, b) => {
       const score = (url) => titleTokens.reduce((total, token) => total + (normalizeForMatch(decodeURIComponent(url)).includes(token) ? 1 : 0), 0);
       return score(b) - score(a);
-    }).slice(0, 8);
+    }).slice(0, 4);
     for (const link of links) {
-      const page = await fetchTimed(link, { headers }, 7000);
+      const page = await fetchTimed(link, { headers }, 3500);
       if (!page.ok) continue;
       const candidate = extractArabicContent(await page.text(), title);
       if (candidate) { candidate.provider = `arabic-direct:${new URL(link).hostname}`; candidate.source = candidate.provider; return candidate; }
@@ -471,16 +470,16 @@ async function fetchArabicWebLyrics(title, artist) {
   const headers = { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 NourAlHayat ArabicLyrics/1.0' };
   const candidates = await Promise.allSettled(sites.map(async (site) => {
     const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(`site:${site} "${query}" كلمات ترنيمة`)}`;
-    const search = await fetchTimed(searchUrl, { headers }, 5000);
+    const search = await fetchTimed(searchUrl, { headers }, 2500);
     if (!search.ok) return null;
     const searchHtml = await search.text();
     const links = [...searchHtml.matchAll(/result__a[^>]+href="([^"]+)"/gi)].map((match) => {
       const raw = match[1].replace(/&amp;/g, '&');
       try { return new URL(raw, 'https://html.duckduckgo.com').searchParams.get('uddg') || raw; } catch { return raw; }
-    }).filter((url) => /^https?:\/\//.test(url)).slice(0, 3);
+    }).filter((url) => /^https?:\/\//.test(url)).slice(0, 2);
     const titleTokens = normalizeForMatch(title).split(/\s+/).filter((token) => token.length > 2);
     for (const link of links) {
-      const page = await fetchTimed(link, { headers }, 5000);
+      const page = await fetchTimed(link, { headers }, 2500);
       if (!page.ok) continue;
       const pageHtml = await page.text();
       if (/duckduckgo\.com\/html|site_search\.php|\/search(?:[/?]|$)/i.test(link)) continue;
