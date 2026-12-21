@@ -10,11 +10,13 @@ from faster_whisper import WhisperModel
 def main() -> int:
     if len(sys.argv) != 2:
         return 2
-    model_size = os.getenv('WHISPER_MODEL_SIZE', 'base')
+    # Tiny is the Railway-safe default; operators can opt into base/small via
+    # WHISPER_MODEL_SIZE when more CPU/RAM is available.
+    model_size = os.getenv('WHISPER_MODEL_SIZE', 'tiny')
     compute_type = os.getenv('WHISPER_COMPUTE_TYPE', 'int8')
     model = WhisperModel(model_size, device='cpu', compute_type=compute_type)
     segments, _ = model.transcribe(
-        sys.argv[1], language='ar', beam_size=3, vad_filter=True,
+        sys.argv[1], language='ar', beam_size=int(os.getenv('WHISPER_BEAM_SIZE', '1')), vad_filter=True,
         condition_on_previous_text=False, word_timestamps=True,
     )
     lines = []
