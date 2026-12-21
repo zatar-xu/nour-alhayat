@@ -406,13 +406,20 @@ async function resolveCaptionLyrics(videoId) {
   try {
     const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-subs-json', url], { maxBuffer: 1024 * 1024, timeout: CAPTION_TIMEOUT_MS });
     const track = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((item) => item?.url);
-    if (!track?.url) return null;
-    const captionResponse = await fetchTimed(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
-    if (!captionResponse.ok) return null;
-    const lines = parseVtt(await captionResponse.text());
-    if (!lines.length) return null;
-    return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
-  } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); return null; }
+    if (track?.url) {
+      const captionResponse = await fetchTimed(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
+      if (captionResponse.ok) {
+        const lines = parseVtt(await captionResponse.text());
+        if (lines.length) return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
+      }
+    }
+  } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); }
+  try {
+    const { stdout } = await execFileAsync('python3', [ytdlpRunner, '--get-description', `https://www.youtube.com/watch?v=${videoId}`], { maxBuffer: 512 * 1024, timeout: 10_000 });
+    const descriptionLyrics = extractDescriptionLyrics(stdout);
+    if (descriptionLyrics) return descriptionLyrics;
+  } catch (descriptionError) { console.warn('yt-dlp description lookup failed:', descriptionError.message); }
+  return null;
 }
 
 app.get('/api/lyrics', async (req, res) => {

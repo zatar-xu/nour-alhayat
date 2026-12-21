@@ -26,6 +26,7 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
     passthrough_url = None
     subtitle_mode = False
     get_subs = False
+    get_description = False
     for index, arg in enumerate(argv):
         if arg in {"--output", "-o"} and index + 1 < len(argv):
             output = argv[index + 1]
@@ -43,6 +44,8 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
             subtitle_mode = True
         elif arg == "--get-subs-json":
             get_subs = True
+        elif arg == "--get-description":
+            get_description = True
         elif arg.startswith("http"):
             passthrough_url = arg
 
@@ -98,7 +101,7 @@ def build_opts(argv: list[str]) -> dict[str, Any]:
             "subtitleslangs": next((argv[i + 1].split(',') for i, item in enumerate(argv[:-1]) if item == "--sub-langs"), ["ar.*", "ar", "en.*", "en"]),
             "subtitlesformat": next((argv[i + 1] for i, item in enumerate(argv[:-1]) if item == "--sub-format"), "vtt"),
         })
-    return opts, passthrough_url, get_url, get_subs
+    return opts, passthrough_url, get_url, get_subs, get_description
 
 
 def run_rescue(url: str) -> int:
@@ -110,7 +113,7 @@ def run_rescue(url: str) -> int:
 
 
 def main() -> int:
-    opts, url, get_url, get_subs = build_opts(sys.argv[1:])
+    opts, url, get_url, get_subs, get_description = build_opts(sys.argv[1:])
     if not url:
         print("yt_dlp_runner: missing URL", file=sys.stderr)
         return 2
@@ -130,6 +133,9 @@ def main() -> int:
                         print(json.dumps({"language": language, "url": formats[0]["url"]}))
                         return 0
                 return 4
+            if get_description:
+                print(info.get("description") or "")
+                return 0
             if get_url:
                 for item in info.get("requested_formats", [info]):
                     if item.get("url"):
