@@ -666,12 +666,52 @@ async function resolveWhisperLyrics(videoId) {
   } finally { await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => undefined); }
 }
 
+function alignSourceLyricsToWhisper(source, transcript) {
+  if (!source?.lines?.length || !transcript?.lines?.length) return null;
+  const normalizeWord = (value) => normalizeForMatch(value).replace(/[^\p{L}\p{N}]+/gu, '');
+  const whisperLines = transcript.lines.filter((line) => Array.isArray(line.words) && line.words.length);
+  if (!whisperLines.length) return null;
+  const aligned = source.lines.map((sourceLine, lineIndex) => {
+    const sourceWords = String(sourceLine.text || '').split(/\s+/).map((text) => ({ text, key: normalizeWord(text) })).filter((word) => word.key);
+    if (!sourceWords.length) return null;
+    const sourceKey = sourceWords.map((word) => word.key).join(' ');
+    let best = whisperLines[lineIndex] || whisperLines[0];
+    let bestScore = -1;
+    for (const candidate of whisperLines) {
+      const candidateKey = candidate.words.map((word) => normalizeWord(word.text)).join(' ');
+      const overlap = sourceWords.reduce((count, word) => count + (candidateKey.includes(word.key) ? 1 : 0), 0);
+      const score = overlap / Math.max(sourceWords.length, candidate.words.length, 1) + (candidateKey.includes(sourceKey.slice(0, 8)) ? 0.2 : 0);
+      if (score > bestScore) { bestScore = score; best = candidate; }
+    }
+    const startMs = Number(best.startMs) || 0;
+    const endMs = Number(best.endMs) > startMs ? Number(best.endMs) : startMs + 1000;
+    const audioWords = best.words;
+    const words = sourceWords.map((word, index) => {
+      const exact = audioWords.find((audioWord) => normalizeWord(audioWord.text) === word.key);
+      if (exact) return { text: word.text, startMs: exact.startMs, endMs: exact.endMs };
+      const start = Math.round(startMs + ((endMs - startMs) * index / sourceWords.length));
+      const end = Math.round(startMs + ((endMs - startMs) * (index + 1) / sourceWords.length));
+      return { text: word.text, startMs: start, endMs: Math.max(start + 40, end) };
+    });
+    return { text: sourceLine.text, startMs, endMs, words };
+  }).filter(Boolean);
+  if (!aligned.length) return null;
+  return { ...source, synced: true, wordSynced: true, alignmentMethod: 'source-text-whisper-anchored', lines: aligned, plainLyrics: source.lines.map((line) => line.text).join('\n') };
+}
+
 app.get('/api/lyrics/transcribe', async (req, res) => {
   const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : '';
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
+  const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+  const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
   try {
     const result = await sharedLyricsRequest('whisper', videoId, () => resolveWhisperLyrics(videoId));
     if (!result) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
+    if (title) {
+      const source = await resolveCatalogLyrics(title, artist);
+      const aligned = alignSourceLyricsToWhisper(source, result);
+      if (aligned) return res.json(aligned);
+    }
     return res.json(result);
   } catch (error) {
     console.error('Local Whisper error:', error);
