@@ -4,7 +4,9 @@
   "main": "index.js",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
+    "@nour/rntp-player": "file:vendor/rntp-player",
     "@react-native-async-storage/async-storage": "^2.2.0",
+    "@shopify/react-native-skia": "2.13.1",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
     "expo-file-system": "~58.0.18",
@@ -30,8 +32,7 @@
     "react-native-worklets": "0.13.3",
     "rns-audiomix": "^3.0.0",
     "shaka-player": "4.16.12",
-    "zustand": "^5.0.3",
-    "@nour/rntp-player": "file:vendor/rntp-player"
+    "zustand": "^5.0.3"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

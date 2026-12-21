@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "purpose": "CI-verified optional DSP providers; the production realtime graph remains JUCE-owned unless a provider adapter is enabled.",
+  "providers": [
+    {"id":"signalsmith-stretch","role":"pitch/time stretch","url":"https://github.com/Signalsmith-Audio/signalsmith-stretch.git","ref":"main","license":"MIT"},
+    {"id":"lsp-dsp-units","role":"meters, dynamics, true peak","url":"https://github.com/lsp-plugins/lsp-dsp-units.git","ref":"master","license":"LGPL-3.0-or-later"},
+    {"id":"daisysp","role":"filters and modulation","url":"https://github.com/daisyaudio/DaisySP.git","ref":"master","license":"MIT"},
+    {"id":"chowdsp-utils","role":"realtime DSP utilities and pitch/convolution helpers","url":"https://github.com/Chowdhury-DSP/chowdsp_utils.git","ref":"master","license":"BSD/GPL modules; see upstream notices"},
+    {"id":"fftconvolver","role":"partitioned convolution","url":"https://github.com/HiFi-LoFi/FFTConvolver.git","ref":"non-uniform","license":"MIT"},
+    {"id":"miniaudio","role":"portable decoder/device adapter","url":"https://github.com/mackron/miniaudio.git","ref":"master","license":"Public domain / MIT-0"},
+    {"id":"rnnoise","role":"realtime speech denoising","url":"https://github.com/xiph/rnnoise.git","ref":"main","license":"BSD-3-Clause"},
+    {"id":"deepfilternet","role":"offline/worker speech restoration","url":"https://github.com/Rikorose/DeepFilterNet.git","ref":"main","license":"MIT / Apache-2.0"},
+    {"id":"demucs","role":"offline stem separation worker","url":"https://github.com/facebookresearch/demucs.git","ref":"main","license":"MIT"},
+    {"id":"onnxruntime","role":"optional model runtime for restoration","url":"https://github.com/microsoft/onnxruntime.git","ref":"main","license":"MIT"},
+    {"id":"kfr","role":"SIMD math and FFT utilities","url":"https://github.com/kfrlib/kfr.git","ref":"main","license":"GPL-2.0-or-later / commercial; review before shipping"},
+    {"id":"faust","role":"optional generated DSP modules","url":"https://github.com/grame-cncm/faust.git","ref":"master-dev","license":"GPL-2.0-or-later"},
+    {"id":"soundtouch","role":"offline/worker tempo and pitch processing","url":"https://github.com/RPCS3/soundtouch.git","ref":"master","license":"LGPL-2.1"}
+  ],
+  "mobileUi": [
+    {"id":"react-native-reanimated","role":"UI animation and gestures","source":"package.json","version":"4.7.1"},
+    {"id":"@shopify/react-native-skia","role":"spectrum, waveform and routing graph rendering","source":"package.json","version":"2.13.1"}
+  ]
+}

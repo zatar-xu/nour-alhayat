@@ -13,6 +13,8 @@ on:
       - 'nour-alhayat/specs/**'
       - 'nour-alhayat/package*.json'
       - 'nour-alhayat/scripts/fetch-juce.sh'
+      - 'nour-alhayat/scripts/verify-external-dsp.sh'
+      - 'nour-alhayat/native/audio-core/external-dsp-manifest.json'
 
 permissions:
   contents: read
@@ -39,6 +41,8 @@ jobs:
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Fetch pinned JUCE on runner only
         run: JUCE_VERSION=8.0.8 JUCE_SHA256=08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152 ./scripts/fetch-juce.sh
+      - name: Verify external DSP providers on runner only
+        run: bash scripts/verify-external-dsp.sh
       - name: Install JUCE Linux prerequisites on runner
         run: |
           sudo apt-get update
