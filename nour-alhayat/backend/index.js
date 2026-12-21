@@ -708,7 +708,9 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
     const result = await sharedLyricsRequest(`whisper:${videoId}:${normalizeForMatch(title)}:${normalizeForMatch(artist)}`, videoId, () => resolveWhisperLyrics(videoId));
     if (!result) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
     if (title) {
-      const source = await resolveCatalogLyrics(title, artist);
+      const source = /[\u0600-\u06ff]/u.test(title)
+        ? await Promise.race([fetchDirectArabicHymnSources(title, artist), new Promise((resolve) => setTimeout(() => resolve(null), 8000))])
+        : await resolveCatalogLyrics(title, artist);
       const aligned = alignSourceLyricsToWhisper(source, result);
       if (aligned) return res.json(aligned);
     }
