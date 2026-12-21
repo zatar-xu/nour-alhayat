@@ -8,6 +8,10 @@
 
 #include "PhaseVocoderProcessor.h"
 
+#if defined(NOUR_HAS_DAISYSP)
+#include <Dynamics/limiter.h>
+#endif
+
 namespace nour::audio {
 
 struct EqBand {
@@ -313,6 +317,9 @@ class MixerEngine final {
   float lastProcessMs_ = 0.0f;
   float maxProcessMs_ = 0.0f;
   std::uint64_t bufferUnderruns_ = 0;
+#if defined(NOUR_HAS_DAISYSP)
+  daisysp::Limiter daisyLimiter_{};
+#endif
   std::array<float, 2> previousSamples_{};
   juce::dsp::IIR::Filter<float> loudnessHighPass_;
   juce::dsp::IIR::Filter<float> loudnessShelf_;

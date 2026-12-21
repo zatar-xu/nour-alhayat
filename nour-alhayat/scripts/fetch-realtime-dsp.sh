@@ -15,6 +15,7 @@ clone_ref() {
 clone_ref signalsmith-stretch https://github.com/Signalsmith-Audio/signalsmith-stretch.git main
 clone_ref signalsmith-linear https://github.com/Signalsmith-Audio/linear.git main
 clone_ref fftconvolver https://github.com/HiFi-LoFi/FFTConvolver.git non-uniform
+clone_ref daisysp https://github.com/daisyaudio/DaisySP.git master
 
 printf 'NOUR_REALTIME_DSP_ROOT=%s\n' "$DEST"
 printf 'NOUR_SIGNALSMITH_HEADER=%s\n' "$DEST/signalsmith-stretch/signalsmith-stretch.h"
