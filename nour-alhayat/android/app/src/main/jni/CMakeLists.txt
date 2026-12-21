@@ -10,6 +10,12 @@ project(appmodules)
 include(${REACT_ANDROID_DIR}/cmake-utils/ReactNative-application.cmake)
 add_subdirectory(../../../../../third_party/JUCE ${CMAKE_BINARY_DIR}/JUCE)
 
+# React Native adds the NDK cpufeatures C source to this target while also
+# applying the C++ standard to the whole target. Override that one C source
+# back to C11 so Clang does not reject -std=c++20 for a C translation unit.
+set(CPU_FEATURES_SOURCE "${ANDROID_NDK}/sources/android/cpufeatures/cpu-features.c")
+set_source_files_properties(${CPU_FEATURES_SOURCE} PROPERTIES COMPILE_OPTIONS "-std=c11")
+
 if(ANDROID_ABI AND NOT ANDROID_ABI MATCHES "^(armeabi-v7a|arm64-v8a|x86|x86_64)$")
   message(FATAL_ERROR "Unsupported Android ABI '${ANDROID_ABI}'. Update reactNativeArchitectures and this allow-list together.")
 endif()

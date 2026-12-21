@@ -7,7 +7,6 @@ namespace nour::audio {
 
 namespace {
 constexpr float kMinFrequency = 20.0f;
-constexpr float kMaxFrequency = 20000.0f;
 constexpr float kMinQ = 0.1f;
 constexpr float kMaxQ = 20.0f;
 constexpr float kMinGainDb = -24.0f;
