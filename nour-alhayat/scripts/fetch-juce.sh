@@ -8,8 +8,33 @@ DEST="$ROOT/third_party/JUCE"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+patch_android_jni_loader() {
+  python3 - "$DEST/modules/juce_core/native/juce_Threads_android.cpp" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+start_marker = 'extern "C" jint JNIEXPORT JNI_OnLoad (JavaVM* vm, void*)'
+start = text.find(start_marker)
+if start < 0:
+    if 'JNI_OnLoad' not in text:
+        raise SystemExit(f'JUCE JNI loader not found in {path}')
+    print(f'JUCE JNI loader already patched: {path}')
+    raise SystemExit(0)
+
+end = text.find('//==============================================================================', start)
+if end < 0:
+    raise SystemExit(f'JUCE JNI loader terminator not found in {path}')
+
+path.write_text(text[:start] + text[end:])
+print(f'Patched duplicate JUCE Android JNI loader: {path}')
+PY
+}
+
 if [[ -f "$DEST/modules/juce_core/juce_core.h" ]]; then
   echo "JUCE already present: $DEST"
+  patch_android_jni_loader
   exit 0
 fi
 
@@ -43,4 +68,5 @@ if dest.exists():
     shutil.rmtree(dest)
 shutil.copytree(source, dest)
 PY
+patch_android_jni_loader
 printf 'JUCE %s installed at %s\n' "$JUCE_VERSION" "$DEST"

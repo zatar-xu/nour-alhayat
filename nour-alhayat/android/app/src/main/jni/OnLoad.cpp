@@ -44,6 +44,13 @@
 #include REACT_NATIVE_APP_COMPONENT_DESCRIPTORS_HEADER
 #endif
 
+// JUCE's Android thread implementation exposes this VM slot. JUCE's default
+// JNI_OnLoad is removed by scripts/fetch-juce.sh because the React Native app
+// owns the shared library loader and must have exactly one JNI_OnLoad symbol.
+namespace juce {
+extern JavaVM* androidJNIJavaVM;
+}
+
 namespace facebook::react {
 
 void registerComponents(
@@ -128,6 +135,7 @@ Java_com_personal_nouralhayat_audio_NourPcmBridge_processPcm16(
 }
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+  juce::androidJNIJavaVM = vm;
   return facebook::jni::initialize(vm, [] {
     facebook::react::DefaultTurboModuleManagerDelegate::cxxModuleProvider =
         &facebook::react::cxxModuleProvider;
