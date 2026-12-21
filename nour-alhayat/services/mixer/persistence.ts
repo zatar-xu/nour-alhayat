@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { MixerState } from './engine';
 
 const STORAGE_KEY = '@nour/mixer-state-v2';
@@ -31,6 +30,7 @@ export function normalizeMixerState(value: unknown, fallback: MixerState): Mixer
 
 export async function loadPersistedMixerState(fallback: MixerState): Promise<MixerState> {
   try {
+    const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedMixerState>;
@@ -41,8 +41,12 @@ export async function loadPersistedMixerState(fallback: MixerState): Promise<Mix
 }
 
 export async function savePersistedMixerState(state: MixerState): Promise<void> {
+  const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
   const record: PersistedMixerState = { schemaVersion: SCHEMA_VERSION, savedAt: Date.now(), state };
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(record));
 }
 
-export async function resetPersistedMixerState(): Promise<void> { await AsyncStorage.removeItem(STORAGE_KEY); }
+export async function resetPersistedMixerState(): Promise<void> {
+  const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
+  await AsyncStorage.removeItem(STORAGE_KEY);
+}

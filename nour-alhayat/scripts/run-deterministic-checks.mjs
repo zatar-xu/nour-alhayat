@@ -41,12 +41,14 @@ run('Android native static validation', 'bash', [androidValidator]);
 run('Git whitespace validation', 'git', ['diff', '--check']);
 
 const cmake = spawnSync('cmake', ['--version'], { stdio: 'ignore' });
-if (cmake.status === 0) {
+const juceHeaders = resolve(root, 'third_party/JUCE/modules/juce_core/juce_core.h');
+if (cmake.status === 0 && existsSync(juceHeaders)) {
   run('JUCE configure', 'cmake', ['-S', 'native/audio-core', '-B', 'build/audio-core', '-DNOUR_AUDIO_CORE_TESTS=ON', '-DCMAKE_BUILD_TYPE=Release']);
   run('JUCE build', 'cmake', ['--build', 'build/audio-core', '--parallel', '2']);
   run('JUCE deterministic tests', 'ctest', ['--test-dir', 'build/audio-core', '--output-on-failure']);
 } else {
-  console.log('\n== JUCE deterministic tests ==\nSKIPPED: cmake is not installed; GitHub Actions remains the verification gate.');
+  const reason = cmake.status !== 0 ? 'cmake is not installed' : 'pinned JUCE source is not present';
+  console.log(`\n== JUCE deterministic tests ==\nSKIPPED: ${reason}; the JUCE workflow remains the verification gate.`);
 }
 
 console.log('\nDeterministic checks completed. Physical-device, APK, EAS, and iOS build gates were not run.');

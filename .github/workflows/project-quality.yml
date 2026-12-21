@@ -1,0 +1,42 @@
+name: Project quality gates
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'nour-alhayat/app/**'
+      - 'nour-alhayat/components/**'
+      - 'nour-alhayat/services/**'
+      - 'nour-alhayat/backend/**'
+      - 'nour-alhayat/scripts/**'
+      - 'nour-alhayat/package*.json'
+      - 'nour-alhayat/tsconfig.json'
+      - '.github/workflows/project-quality.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: nour-alhayat
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nour-alhayat/package-lock.json
+      - name: Install app dependencies
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Run deterministic application checks
+        run: npm run test:deterministic
+      - name: Run backend fixture tests
+        run: |
+          node backend/hymnsearch.test.js
+          node backend/hymnsearch.integration.test.js
+          node backend/lyricsRuntime.test.js

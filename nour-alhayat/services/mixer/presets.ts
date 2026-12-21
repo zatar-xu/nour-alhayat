@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {MixerState} from './engine';
 
 export const PRESET_SCHEMA = 'nour-mixer';
@@ -67,6 +66,7 @@ function cloneRecord<T extends StoredMixerRecord>(record: T): T { return {...rec
 
 async function read<T extends StoredMixerRecord>(key: string, kind: 'preset' | 'scene'): Promise<T[]> {
   try {
+    const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
     const raw = await AsyncStorage.getItem(key);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
@@ -74,6 +74,7 @@ async function read<T extends StoredMixerRecord>(key: string, kind: 'preset' | '
   } catch { return []; }
 }
 async function write<T extends StoredMixerRecord>(key: string, kind: 'preset' | 'scene', records: T[]): Promise<void> {
+  const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
   await AsyncStorage.setItem(key, JSON.stringify(records.filter((item) => isMixerRecord(item, kind)).slice(-MAX_RECORDS)));
 }
 

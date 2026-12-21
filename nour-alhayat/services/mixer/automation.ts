@@ -1,5 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 export type AutomationPoint = {timeMs: number; value: number};
 export const AUTOMATION_VERSION = 1 as const;
 export type AutomationLane = {parameter: string; points: AutomationPoint[]; enabled: boolean};
@@ -54,6 +52,7 @@ export function evaluateAutomation(lane: AutomationLane, timeMs: number, fallbac
 
 export async function loadAutomation(): Promise<AutomationLane[]> {
   try {
+    const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
     const raw = await AsyncStorage.getItem(KEY);
     const value: unknown = raw ? JSON.parse(raw) : null;
     // Read the pre-versioned array once, then callers persist the versioned envelope.
@@ -63,6 +62,7 @@ export async function loadAutomation(): Promise<AutomationLane[]> {
 }
 
 export async function saveAutomation(lanes: AutomationLane[]): Promise<void> {
+  const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
   const safe: StoredAutomation = {version: AUTOMATION_VERSION, lanes: lanes.filter(isAutomationLane).map((lane) => ({...lane, points: normalizeAutomationPoints(lane.points)}))};
   await AsyncStorage.setItem(KEY, JSON.stringify(safe));
 }
