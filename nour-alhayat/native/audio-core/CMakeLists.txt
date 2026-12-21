@@ -51,6 +51,7 @@ if(NOUR_EXTERNAL_DSP_PROBE)
     "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/AudioFFT.cpp")
   target_include_directories(nour_external_dsp_probe PRIVATE
     "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-stretch"
+    "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-linear/include"
     "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-linear"
     "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver")
   target_compile_definitions(nour_external_dsp_probe PRIVATE NOUR_EXTERNAL_DSP_ROOT=1)
