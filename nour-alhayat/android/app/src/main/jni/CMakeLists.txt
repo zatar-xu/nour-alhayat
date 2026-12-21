@@ -24,6 +24,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
   ../../../../../shared/NativeProfessionalAudio.cpp
   ../../../../../shared/NourPcmBridge.cpp
   ../../../../../native/audio-core/src/MixerEngine.cpp
+  ../../../../../native/audio-core/src/PhaseVocoderProcessor.cpp
+  ../../../../../native/audio-core/src/OfflineRenderer.cpp
   OnLoad.cpp
 )
 target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
