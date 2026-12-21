@@ -714,8 +714,12 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
         : /[\u0600-\u06ff]/u.test(title)
           ? await Promise.race([fetchDirectArabicHymnSources(title, artist), new Promise((resolve) => setTimeout(() => resolve(null), 8000))])
           : await resolveCatalogLyrics(title, artist);
-      const aligned = alignSourceLyricsToWhisper(source, result);
-      if (aligned) return res.json(aligned);
+      try {
+        const aligned = alignSourceLyricsToWhisper(source, result);
+        if (aligned) return res.json(aligned);
+      } catch (alignmentError) {
+        console.warn('Arabic lyric alignment failed; returning Whisper timing:', alignmentError.message);
+      }
     }
     return res.json(result);
   } catch (error) {
