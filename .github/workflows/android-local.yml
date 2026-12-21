@@ -54,6 +54,21 @@ jobs:
       - name: Add R8 rules for Java desktop-only references
         run: |
           printf "%s\n" "-dontwarn java.lang.management.BufferPoolMXBean" >> android/app/proguard-rules.pro
+      - name: Install JUCE host build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libasound2-dev \
+            libcurl4-openssl-dev \
+            libfreetype6-dev \
+            libfontconfig1-dev \
+            libgl1-mesa-dev \
+            libx11-dev \
+            libxcomposite-dev \
+            libxcursor-dev \
+            libxext-dev \
+            libxinerama-dev \
+            libxrandr-dev
 
       - name: Build release APK with Maven retry
         run: |
