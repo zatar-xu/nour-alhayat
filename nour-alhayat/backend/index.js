@@ -422,8 +422,10 @@ function htmlToReadableLines(html) {
 
 function extractArabicContent(html, sourceTitle = '') {
   const source = String(html || '');
-  const arabicBlocks = [...source.matchAll(/<[^>]+class=["'][^"']*?(?:hp-prose-ar|arabictext|lyrics|lyric)[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/gi)]
-    .map((match) => htmlToReadableLines(match[1])).flat();
+  const targetedBlocks = [...source.matchAll(/<[^>]+class=["'][^"']*lyrics-text[^"']*["'][^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi)].map((match) => match[1]);
+  const classBlocks = [...source.matchAll(/<[^>]+class=["'][^"']*?(?:hp-prose-ar|arabictext|lyrics|lyric)[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/gi)].map((match) => match[1]);
+  const arabicBlocks = [...targetedBlocks, ...classBlocks]
+    .map((match) => htmlToReadableLines(match)).flat();
   const lines = arabicBlocks.filter((line) => /[\u0600-\u06ff]/u.test(line));
   const tokens = normalizeForMatch(sourceTitle).split(/\s+/).filter((token) => token.length > 2);
   const plain = lines.join('\n');
