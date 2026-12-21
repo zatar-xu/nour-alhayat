@@ -15,7 +15,7 @@ WORKDIR /app
 ENV HF_HOME=/opt/hf-cache
 COPY nour-alhayat/backend/package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
-RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2"
+RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2" deepfilternet demucs onnxruntime
 # Warm the small Arabic model into the image so the first word-sync request
 # does not download a model through the Railway request path.
 RUN python3 -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu', compute_type='int8')"

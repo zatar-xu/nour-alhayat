@@ -11,9 +11,11 @@ const PROVIDERS = {
 function run(job) {
   const provider = PROVIDERS[job.provider];
   if (!provider) throw new Error(`unsupported audio worker: ${job.provider}`);
-  const command = process.env[provider.command];
+  const command = process.env[provider.command] || (job.provider === 'deepfilternet' || job.provider === 'demucs' ? 'python3' : null);
   if (!command) throw new Error(`${job.provider} worker is not configured`);
-  const configuredArgs = process.env[provider.args] ? JSON.parse(process.env[provider.args]) : [];
+  const configuredArgs = process.env[provider.args]
+    ? JSON.parse(process.env[provider.args])
+    : ['audioWorkers/model_runner.py', '--provider', job.provider, '--input', '{input}', '--output', '{output}', '--model', '{model}'];
   const args = configuredArgs.map((value) => String(value).replaceAll('{input}', job.inputPath).replaceAll('{output}', job.outputPath).replaceAll('{model}', job.modelPath || ''));
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
