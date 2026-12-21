@@ -13,13 +13,25 @@ def main() -> int:
     model_size = os.getenv('WHISPER_MODEL_SIZE', 'base')
     compute_type = os.getenv('WHISPER_COMPUTE_TYPE', 'int8')
     model = WhisperModel(model_size, device='cpu', compute_type=compute_type)
-    segments, _ = model.transcribe(sys.argv[1], language='ar', beam_size=3, vad_filter=True, condition_on_previous_text=False)
+    segments, _ = model.transcribe(
+        sys.argv[1], language='ar', beam_size=3, vad_filter=True,
+        condition_on_previous_text=False, word_timestamps=True,
+    )
     lines = []
     for segment in segments:
         text = segment.text.strip()
         if text:
-            lines.append({'text': text, 'startMs': round(segment.start * 1000), 'endMs': round(segment.end * 1000)})
-    print(json.dumps({'source': 'whisper-local', 'synced': True, 'wordSynced': False, 'instrumental': False, 'lines': lines, 'plainLyrics': '\n'.join(item['text'] for item in lines)}, ensure_ascii=False))
+            words = []
+            for word in (segment.words or []):
+                word_text = (word.word or '').strip()
+                if word_text and word.start is not None and word.end is not None:
+                    words.append({'text': word_text, 'startMs': round(word.start * 1000), 'endMs': round(word.end * 1000)})
+            lines.append({
+                'text': text, 'startMs': round(segment.start * 1000),
+                'endMs': round(segment.end * 1000), 'words': words or None,
+            })
+    has_words = any(item.get('words') for item in lines)
+    print(json.dumps({'source': 'whisper-local', 'synced': True, 'wordSynced': has_words, 'instrumental': False, 'lines': lines, 'plainLyrics': '\n'.join(item['text'] for item in lines)}, ensure_ascii=False))
     return 0
 
 
