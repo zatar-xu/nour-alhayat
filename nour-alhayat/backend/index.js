@@ -430,7 +430,7 @@ function extractArabicContent(html, sourceTitle = '') {
   const tokens = normalizeForMatch(sourceTitle).split(/\s+/).filter((token) => token.length > 2);
   const plain = lines.join('\n');
   if (tokens.length >= 2 && !tokens.every((token) => normalizeForMatch(plain).includes(token))) return null;
-  return lines.length >= 4 && plain.length >= 80 ? lyricCandidate('arabic-web', { lyrics: plain }) : null;
+  return lines.length >= 2 && plain.length >= 80 ? lyricCandidate('arabic-web', { lyrics: plain }) : null;
 }
 
 async function fetchDirectArabicHymnSources(title, artist) {
