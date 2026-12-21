@@ -626,7 +626,6 @@ app.get('/api/lyrics', async (req, res) => {
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
   const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
   const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
-  const sourceLyrics = typeof req.query.sourceLyrics === 'string' ? req.query.sourceLyrics.trim() : '';
   try {
     const result = await sharedLyricsRequest('captions', videoId, async () => {
       const captions = await resolveCaptionLyrics(videoId, title);
@@ -705,6 +704,7 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
   if (!/^[\w-]{11}$/.test(videoId)) return res.status(400).json({ error: 'videoId غير صالح' });
   const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
   const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
+  const sourceLyrics = typeof req.query.sourceLyrics === 'string' ? req.query.sourceLyrics.trim() : '';
   try {
     const result = await sharedLyricsRequest(`whisper:${videoId}:${normalizeForMatch(title)}:${normalizeForMatch(artist)}`, videoId, () => resolveWhisperLyrics(videoId));
     if (!result) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
