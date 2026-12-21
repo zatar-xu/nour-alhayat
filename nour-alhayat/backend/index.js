@@ -411,6 +411,92 @@ async function fetchLyricsSyntaxly(title, artist) {
   return lyricCandidate('lyrics.syntaxly.xyz', body);
 }
 
+function htmlToReadableLines(html) {
+  return String(html || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>|<\/div>|<\/li>|<\/tr>|<\/h[1-6]>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .split(/\n+/).map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => line.length >= 3 && line.length <= 260);
+}
+
+function extractArabicContent(html, sourceTitle = '') {
+  const source = String(html || '');
+  const arabicBlocks = [...source.matchAll(/<[^>]+class=["'][^"']*?(?:hp-prose-ar|arabictext|lyrics|lyric)[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/gi)]
+    .map((match) => htmlToReadableLines(match[1])).flat();
+  const lines = (arabicBlocks.length >= 4 ? arabicBlocks : htmlToReadableLines(source))
+    .filter((line) => /[\u0600-\u06ff]/u.test(line));
+  const tokens = normalizeForMatch(sourceTitle).split(/\s+/).filter((token) => token.length > 2);
+  const plain = lines.join('\n');
+  if (tokens.length >= 2 && !tokens.every((token) => normalizeForMatch(plain).includes(token))) return null;
+  return lines.length >= 4 && plain.length >= 80 ? lyricCandidate('arabic-web', { lyrics: plain }) : null;
+}
+
+async function fetchDirectArabicHymnSources(title, artist) {
+  const query = `${artist || ''} ${title}`.trim();
+  const headers = { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 NourAlHayat ArabicLyrics/1.0' };
+  const endpoints = [
+    `https://tasbeha.org/hymn_library/search?q=${encodeURIComponent(query)}`,
+    `https://st-takla.org/Coptic-Search-St-Takla.org/site_search.php?q=${encodeURIComponent(query)}&op=and`,
+    `https://arabchurch.com/tranemlyrics/`,
+  ];
+  const results = await Promise.allSettled(endpoints.map(async (searchUrl) => {
+    const response = await fetchTimed(searchUrl, { headers }, 7000);
+    if (!response.ok) return null;
+    const html = await response.text();
+    const allLinks = [...html.matchAll(/href=["']([^"']+)["']/gi)].map((match) => {
+      try { return new URL(match[1], searchUrl).href; } catch { return null; }
+    }).filter((url) => url && /tasbeha\.org\/hymn_library\/view\/|st-takla\.org\/.*(?:Lyrics|lyrics).*\.html|arabchurch\.com\/.*tranem/i.test(url));
+    const titleTokens = normalizeForMatch(title).split(/\s+/).filter((token) => token.length > 2);
+    const links = allLinks.sort((a, b) => {
+      const score = (url) => titleTokens.reduce((total, token) => total + (normalizeForMatch(decodeURIComponent(url)).includes(token) ? 1 : 0), 0);
+      return score(b) - score(a);
+    }).slice(0, 8);
+    for (const link of links) {
+      const page = await fetchTimed(link, { headers }, 7000);
+      if (!page.ok) continue;
+      const candidate = extractArabicContent(await page.text(), title);
+      if (candidate) { candidate.provider = `arabic-direct:${new URL(link).hostname}`; candidate.source = candidate.provider; return candidate; }
+    }
+    // Never treat a search/index page as the hymn itself. Only a linked detail
+    // page with an Arabic lyric block is accepted.
+    return null;
+  }));
+  return results.map((item) => item.status === 'fulfilled' ? item.value : null).filter(Boolean).sort((a, b) => lyricQuality(b) - lyricQuality(a))[0] || null;
+}
+
+async function fetchArabicWebLyrics(title, artist) {
+  const query = `${artist || ''} ${title}`.trim();
+  const sites = ['st-takla.org', 'tasbeha.org/hymn_library', 'arabchurch.com/tranemlyrics', 'copticchanter.com'];
+  const headers = { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 NourAlHayat ArabicLyrics/1.0' };
+  const candidates = await Promise.allSettled(sites.map(async (site) => {
+    const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(`site:${site} "${query}" كلمات ترنيمة`)}`;
+    const search = await fetchTimed(searchUrl, { headers }, 5000);
+    if (!search.ok) return null;
+    const searchHtml = await search.text();
+    const links = [...searchHtml.matchAll(/result__a[^>]+href="([^"]+)"/gi)].map((match) => {
+      const raw = match[1].replace(/&amp;/g, '&');
+      try { return new URL(raw, 'https://html.duckduckgo.com').searchParams.get('uddg') || raw; } catch { return raw; }
+    }).filter((url) => /^https?:\/\//.test(url)).slice(0, 3);
+    const titleTokens = normalizeForMatch(title).split(/\s+/).filter((token) => token.length > 2);
+    for (const link of links) {
+      const page = await fetchTimed(link, { headers }, 5000);
+      if (!page.ok) continue;
+      const pageHtml = await page.text();
+      if (/duckduckgo\.com\/html|site_search\.php|\/search(?:[/?]|$)/i.test(link)) continue;
+      const lines = htmlToReadableLines(pageHtml);
+      const normalized = normalizeForMatch(lines.join(' '));
+      if (titleTokens.length < 2 || !titleTokens.every((token) => normalized.includes(token))) continue;
+      const titleIndex = lines.findIndex((line) => titleTokens.every((token) => normalizeForMatch(line).includes(token)));
+      const window = lines.slice(Math.max(0, titleIndex), Math.max(0, titleIndex) + 180).filter((line) => /[\u0600-\u06ffⲀ-⳿]/u.test(line));
+      const plain = window.join('\n');
+      if (window.length >= 8 && plain.length >= 120) return lyricCandidate(`arabic-web:${site}`, { lyrics: plain });
+    }
+    return null;
+  }));
+  return candidates.map((item) => item.status === 'fulfilled' ? item.value : null).filter(Boolean).sort((a, b) => lyricQuality(b) - lyricQuality(a))[0] || null;
+}
+
 async function resolveCatalogLyrics(title, artist) {
   if (!title) return null;
   const providers = [
@@ -418,6 +504,8 @@ async function resolveCatalogLyrics(title, artist) {
     ['karalyr', () => fetchKaralyrLyrics(title, artist)],
     ['lyrics.ovh', () => fetchLyricsOvh(title, artist)],
     ['lyrics.syntaxly.xyz', () => fetchLyricsSyntaxly(title, artist)],
+    ['arabic-direct', () => fetchDirectArabicHymnSources(title, artist)],
+    ['arabic-web', () => fetchArabicWebLyrics(title, artist)],
   ];
   const settled = await Promise.allSettled(providers.map(([, run]) => run()));
   const candidates = settled.flatMap((result, index) => {
