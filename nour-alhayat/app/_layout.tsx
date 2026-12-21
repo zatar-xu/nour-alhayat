@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useEffect } from 'react';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { FontProvider } from '@/providers/FontProvider';
+import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 
 export default function RootLayout() {
   useEffect(() => {
@@ -16,6 +17,7 @@ export default function RootLayout() {
   }, []);
 
   return (
+    <AppErrorBoundary>
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
@@ -39,5 +41,6 @@ export default function RootLayout() {
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+    </AppErrorBoundary>
   );
 }
