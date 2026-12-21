@@ -20,10 +20,8 @@ export class ProfessionalMixerSession {
     this.native.setDelay(this.id, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5);
     this.native.setBusRouting(this.id, -60 + fx.reverb * 60, 0);
     this.native.setReverb(this.id, 0.3 + fx.reverb * 0.7, 0.5, fx.reverb, 1 - fx.reverb, 1);
-    this.native.setEffectsRack(this.id, 0, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5,
-      120, 240, 360, 0.5, 0.25, 0.125, 0, 0, 1.5, 0);
-    // Re-apply the selected room model after the shared rack defaults. JUCE
-    // owns the actual algorithm; this call only changes its selected model.
+    // JUCE owns the actual rack. Keep the selected room model in the same
+    // native update so there is no transient second configuration.
     this.native.setEffectsRack(this.id, 0, state.delay * 1000, Math.min(0.8, state.echo), state.echo * 0.5,
       120, 240, 360, 0.5, 0.25, 0.125, Math.max(0, Math.min(4, reverbMode)), 0, 1.5, 0);
     this.native.setStereoWidth(this.id, 1);

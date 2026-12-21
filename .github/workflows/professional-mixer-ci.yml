@@ -1,0 +1,71 @@
+name: Professional mixer native validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'nour-alhayat/app/(tabs)/mixer.tsx'
+      - 'nour-alhayat/components/mixer/**'
+      - 'nour-alhayat/services/mixer/**'
+      - 'nour-alhayat/native/audio-core/**'
+      - 'nour-alhayat/shared/**'
+      - 'nour-alhayat/specs/**'
+      - 'nour-alhayat/package*.json'
+      - 'nour-alhayat/scripts/fetch-juce.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  native-and-ui:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: nour-alhayat
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nour-alhayat/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('nour-alhayat/package-lock.json') }}
+      - name: Install CI dependencies on runner only
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Fetch pinned JUCE on runner only
+        run: JUCE_VERSION=8.0.8 JUCE_SHA256=08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152 ./scripts/fetch-juce.sh
+      - name: Install JUCE Linux prerequisites on runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            cmake ninja-build pkg-config libasound2-dev libcurl4-openssl-dev \
+            libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev
+      - name: Build native DSP engine and run C++ tests
+        run: |
+          cmake -S native/audio-core -B build/audio-core -G Ninja \
+            -DNOUR_AUDIO_CORE_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/audio-core --parallel 2
+          ctest --test-dir build/audio-core --output-on-failure
+      - name: Export React Native mixer bundle
+        run: npx expo export --platform web --output-dir /tmp/nour-mixer-web
+      - name: Run backend and deterministic mixer fixtures
+        run: |
+          node backend/hymnsearch.test.js
+          node backend/hymnsearch.integration.test.js
+          node backend/lyricsRuntime.test.js
+      - name: Upload native test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: professional-mixer-ci-${{ github.sha }}
+          path: |
+            nour-alhayat/build/audio-core/Testing/**
+            /tmp/nour-mixer-web/**
+          if-no-files-found: ignore
+          retention-days: 7
