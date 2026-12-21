@@ -39,6 +39,21 @@ jobs:
         run: git checkout -- android/app/build.gradle android/app/src/main/jni
       - name: Fetch pinned JUCE source for native validation
         run: JUCE_VERSION=8.0.8 JUCE_SHA256=08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152 ./scripts/fetch-juce.sh
+      - name: Install JUCE Linux build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libasound2-dev \
+            libcurl4-openssl-dev \
+            libfreetype6-dev \
+            libfontconfig1-dev \
+            libgl1-mesa-dev \
+            libx11-dev \
+            libxcomposite-dev \
+            libxcursor-dev \
+            libxext-dev \
+            libxinerama-dev \
+            libxrandr-dev
       - name: Run deterministic application checks
         run: npm run test:deterministic
       - name: Run backend fixture tests
