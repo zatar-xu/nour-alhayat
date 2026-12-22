@@ -36,12 +36,28 @@ async function runRemote(job) {
   if (!baseUrl) return null;
   const input = fs.readFileSync(job.inputPath).toString('base64');
   const startedAt = performance.now();
-  const response = await fetch(`${baseUrl}/process`, {
+  const request = {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(process.env.AUDIO_WORKER_SERVICE_TOKEN ? { 'x-worker-token': process.env.AUDIO_WORKER_SERVICE_TOKEN } : {}) },
     body: JSON.stringify({ provider: job.provider, model: job.modelPath || '', audioBase64: input }),
-    signal: AbortSignal.timeout(Number(process.env.AUDIO_WORKER_SERVICE_TIMEOUT_MS || 300000)),
-  });
+    signal: AbortSignal.timeout(Number(process.env.AUDIO_WORKER_REQUEST_TIMEOUT_MS || 30000)),
+  };
+  let response = await fetch(`${baseUrl}/process`, request);
+  if (response.status === 202) {
+    const accepted = await response.json();
+    if (!accepted.jobId) throw new Error('remote audio worker accepted without a job id');
+    const deadline = Date.now() + Number(process.env.AUDIO_WORKER_SERVICE_TIMEOUT_MS || 300000);
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, Number(process.env.AUDIO_WORKER_POLL_MS || 1500)));
+      response = await fetch(`${baseUrl}/process/${encodeURIComponent(accepted.jobId)}`, {
+        headers: process.env.AUDIO_WORKER_SERVICE_TOKEN ? { 'x-worker-token': process.env.AUDIO_WORKER_SERVICE_TOKEN } : {},
+        signal: AbortSignal.timeout(Number(process.env.AUDIO_WORKER_REQUEST_TIMEOUT_MS || 30000)),
+      });
+      if (response.status === 202) continue;
+      break;
+    }
+    if (response.status === 202) throw new Error('remote audio worker timed out while polling');
+  }
   if (!response.ok) throw new Error(`remote audio worker HTTP ${response.status}: ${(await response.text()).slice(-1000)}`);
   const payload = await response.json();
   if (!payload.audioBase64) throw new Error('remote audio worker returned no audio');
