@@ -1,4 +1,5 @@
 import argparse
+import ctypes
 import wave
 import numpy as np
 import shutil
@@ -18,26 +19,38 @@ output_path.parent.mkdir(parents=True, exist_ok=True)
 
 with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
     if args.provider == 'rnnoise':
-        from rnnoisepy import RNNoise
         with wave.open(str(input_path), 'rb') as source:
             if source.getframerate() != 48000 or source.getsampwidth() != 2:
                 raise RuntimeError('RNNoise worker requires 48kHz 16-bit WAV input')
             channels = source.getnchannels()
             frames = source.readframes(source.getnframes())
         pcm = np.frombuffer(frames, dtype=np.int16).reshape(-1, channels)
-        engine = RNNoise()
         result = np.zeros_like(pcm)
         for channel in range(channels):
+            # Use the official RNNoise C runtime installed in the image. The
+            # ctypes boundary keeps the worker independent of Python-version
+            # specific wrappers and processes the canonical 480-sample frames.
+            lib = ctypes.CDLL('librnnoise.so')
+            lib.rnnoise_create.argtypes = [ctypes.c_void_p]
+            lib.rnnoise_create.restype = ctypes.c_void_p
+            lib.rnnoise_process_frame.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float)]
+            lib.rnnoise_process_frame.restype = ctypes.c_float
+            lib.rnnoise_destroy.argtypes = [ctypes.c_void_p]
+            engine = lib.rnnoise_create(None)
             values = pcm[:, channel]
-            for start in range(0, len(values), 480):
-                chunk = values[start:start + 480]
-                if len(chunk) < 480:
-                    padded = np.pad(chunk, (0, 480 - len(chunk)))
-                    denoised, _ = engine.process_frame(padded)
-                    result[start:, channel] = denoised[:len(chunk)]
-                else:
-                    denoised, _ = engine.process_frame(chunk)
-                    result[start:start + 480, channel] = denoised
+            try:
+                for start in range(0, len(values), 480):
+                    chunk = values[start:start + 480]
+                    padded = np.zeros(480, dtype=np.float32)
+                    padded[:len(chunk)] = chunk.astype(np.float32) / 32768.0
+                    buffer = (ctypes.c_float * 480)(*padded)
+                    lib.rnnoise_process_frame(engine, buffer)
+                    result[start:start + len(chunk), channel] = np.clip(
+                        np.ctypeslib.as_array(buffer)[:len(chunk)] * 32768.0,
+                        -32768, 32767,
+                    ).astype(np.int16)
+            finally:
+                lib.rnnoise_destroy(engine)
         with wave.open(str(output_path), 'wb') as target:
             target.setnchannels(channels); target.setsampwidth(2); target.setframerate(48000)
             target.writeframes(result.astype(np.int16).tobytes())
