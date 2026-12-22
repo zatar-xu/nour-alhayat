@@ -10,13 +10,14 @@ FROM node:22-bookworm-slim
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates ffmpeg chromium \
+     build-essential pkg-config \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 
-RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2" deepfilternet demucs onnxruntime numpy rnnoisepy
+RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2" deepfilternet demucs onnxruntime numpy "git+https://github.com/Sincromisor/RNNoisePy.git@7fc5756635946f6a337c6ebaf24aaf0e8fd79772"
 RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil-ytdlp-pot-provider \
   && cd /opt/bgutil-ytdlp-pot-provider/server \
   && npm ci --ignore-scripts --no-audit --no-fund \
