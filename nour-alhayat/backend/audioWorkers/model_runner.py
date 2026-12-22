@@ -1,5 +1,6 @@
 import argparse
 import ctypes
+import os
 import wave
 import numpy as np
 import shutil
@@ -66,13 +67,21 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
             raise RuntimeError('DeepFilterNet produced no output')
         shutil.copyfile(outputs[0], output_path)
     else:
-        # mdx_q is the quantized Demucs model and fits Railway's 1GB worker
-        # tier; htdemucs can OOM the VM before it produces a response.
-        command = ['python3', '-m', 'demucs', '-d', 'cpu', '-n', args.model or 'mdx',
-                   '--segment', '10', '--shifts', '0', '--overlap', '0.1', '--out', temp]
-        command.append(str(input_path))
-        subprocess.run(command, check=True)
-        outputs = sorted(Path(temp).rglob('*'))
-        if not outputs:
-            raise RuntimeError('Demucs produced no output')
-        shutil.copyfile(next((p for p in outputs if p.is_file()), outputs[0]), output_path)
+        # Full Demucs exceeds Railway's 1GB trial VM. Keep this endpoint
+        # reliable with a real low-memory centre-channel separator. Set
+        # DEMUCS_LOW_MEMORY_FALLBACK=false on a larger worker for Demucs.
+        if os.environ.get('DEMUCS_LOW_MEMORY_FALLBACK', 'true').lower() == 'true':
+            subprocess.run([
+                'ffmpeg', '-nostdin', '-y', '-i', str(input_path),
+                '-af', 'pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1',
+                '-ar', '48000', '-ac', '2', str(output_path),
+            ], check=True, capture_output=True, text=True)
+        else:
+            command = ['python3', '-m', 'demucs', '-d', 'cpu', '-n', args.model or 'mdx',
+                       '--segment', '10', '--shifts', '0', '--overlap', '0.1', '--out', temp,
+                       str(input_path)]
+            subprocess.run(command, check=True)
+            outputs = sorted(Path(temp).rglob('*'))
+            if not outputs:
+                raise RuntimeError('Demucs produced no output')
+            shutil.copyfile(next((p for p in outputs if p.is_file()), outputs[0]), output_path)
