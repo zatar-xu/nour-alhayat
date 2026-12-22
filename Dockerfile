@@ -18,7 +18,7 @@ COPY nour-alhayat/backend/package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 RUN python3 -m pip install --break-system-packages --no-cache-dir \
   "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2" \
-  "deepfilternet==0.5.4" "demucs==4.0.1" "onnxruntime==1.23.2" numpy \
+  "deepfilternet==0.5.4" "demucs==4.0.1" "onnxruntime==1.23.2" "numpy==1.26.4" \
   "git+https://github.com/Sincromisor/RNNoisePy.git@7fc5756635946f6a337c6ebaf24aaf0e8fd79772"
 # Warm the small Arabic model into the image so the first word-sync request
 # does not download a model through the Railway request path.
