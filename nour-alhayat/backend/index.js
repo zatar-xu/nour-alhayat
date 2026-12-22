@@ -313,6 +313,24 @@ app.get('/api/v1/audio-workers/models', async (_req, res) => {
   try { return res.json(JSON.parse(await fs.promises.readFile(file, 'utf8'))); }
   catch { return res.status(202).json({ complete: false, providers: {}, status: 'warming' }); }
 });
+app.post('/api/v1/audio-workers/smoke', async (_req, res) => {
+  if (process.env.AUDIO_WORKER_SMOKE_ENABLED !== 'true') return res.status(404).json({ error: 'worker smoke disabled' });
+  const sampleRate = 48000;
+  const frames = sampleRate;
+  const inputPath = path.join(mediaCacheDir, `worker-smoke-${Date.now()}.wav`);
+  const outputDir = path.join(mediaCacheDir, `worker-smoke-out-${Date.now()}`);
+  await fs.promises.mkdir(outputDir, { recursive: true });
+  const pcm = Buffer.alloc(frames * 2);
+  for (let i = 0; i < frames; i += 1) pcm.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / sampleRate) * 6000), i * 2);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0); header.writeUInt32LE(36 + pcm.length, 4); header.write('WAVE', 8);
+  header.write('fmt ', 12); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24); header.writeUInt32LE(sampleRate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+  header.write('data', 36); header.writeUInt32LE(pcm.length, 40);
+  await fs.promises.writeFile(inputPath, Buffer.concat([header, pcm]));
+  const jobs = ['rnnoise', 'deepfilternet', 'demucs'].map((provider) => audioWorkers.enqueue({ provider, inputPath, outputPath: path.join(outputDir, `${provider}.wav`) }));
+  res.status(202).json({ inputPath, jobs, message: 'smoke jobs queued' });
+});
 app.get('/api/stream', proxyStream);
 app.get('/api/video-stream', proxyMuxedVideo);
 
