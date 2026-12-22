@@ -1,5 +1,6 @@
 const { parentPort } = require('worker_threads');
 const { spawn } = require('child_process');
+const fs = require('fs');
 
 const PROVIDERS = {
   rnnoise: { command: 'RNNOISE_WORKER_COMMAND', args: 'RNNOISE_WORKER_ARGS' },
@@ -30,7 +31,25 @@ function run(job) {
   });
 }
 
+async function runRemote(job) {
+  const baseUrl = String(process.env.AUDIO_WORKER_SERVICE_URL || '').replace(/\/$/, '');
+  if (!baseUrl) return null;
+  const input = fs.readFileSync(job.inputPath).toString('base64');
+  const startedAt = performance.now();
+  const response = await fetch(`${baseUrl}/process`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(process.env.AUDIO_WORKER_SERVICE_TOKEN ? { 'x-worker-token': process.env.AUDIO_WORKER_SERVICE_TOKEN } : {}) },
+    body: JSON.stringify({ provider: job.provider, model: job.modelPath || '', audioBase64: input }),
+    signal: AbortSignal.timeout(Number(process.env.AUDIO_WORKER_SERVICE_TIMEOUT_MS || 300000)),
+  });
+  if (!response.ok) throw new Error(`remote audio worker HTTP ${response.status}: ${(await response.text()).slice(-1000)}`);
+  const payload = await response.json();
+  if (!payload.audioBase64) throw new Error('remote audio worker returned no audio');
+  fs.writeFileSync(job.outputPath, Buffer.from(payload.audioBase64, 'base64'));
+  return { provider: job.provider, outputPath: job.outputPath, processingMs: Math.round(performance.now() - startedAt), remote: true };
+}
+
 parentPort.on('message', async ({ id, job }) => {
-  try { parentPort.postMessage({ id, ok: true, result: await run(job) }); }
+  try { parentPort.postMessage({ id, ok: true, result: (await runRemote(job)) || await run(job) }); }
   catch (error) { parentPort.postMessage({ id, ok: false, error: error.message }); }
 });
