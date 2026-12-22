@@ -9,7 +9,7 @@ RUN cd innertube-fallback && gradle shadowJar --no-daemon
 FROM eclipse-temurin:21-jre AS java-runtime
 FROM node:22-bookworm-slim
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates ffmpeg chromium \
+  && apt-get install -y --no-install-recommends python3 python3-pip git wget ca-certificates ffmpeg chromium \
      build-essential pkg-config autoconf automake libtool \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
