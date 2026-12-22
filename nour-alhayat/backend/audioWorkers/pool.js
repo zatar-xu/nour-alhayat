@@ -42,7 +42,8 @@ class AudioWorkerPool {
       this.active++; job.status = 'running'; job.startedAt = Date.now();
       const worker = new Worker(path.join(__dirname, 'worker.js'));
       worker.once('message', (message) => {
-        Object.assign(job, message.ok ? { status: 'completed', result: message.result } : { status: 'failed', error: message.error }, { finishedAt: Date.now() });
+        const finishedAt = Date.now();
+        Object.assign(job, message.ok ? { status: 'completed', result: message.result } : { status: 'failed', error: message.error }, { finishedAt, latencyMs: finishedAt - job.createdAt, processingMs: message.result?.processingMs || null });
         void worker.terminate(); this.active--; this.#drain();
       });
       worker.once('error', (error) => { Object.assign(job, { status: 'failed', error: error.message, finishedAt: Date.now() }); this.active--; this.#drain(); });

@@ -9,6 +9,7 @@ const PROVIDERS = {
 };
 
 function run(job) {
+  const startedAt = performance.now();
   const provider = PROVIDERS[job.provider];
   if (!provider) throw new Error(`unsupported audio worker: ${job.provider}`);
   const command = process.env[provider.command] || (['rnnoise', 'deepfilternet', 'demucs'].includes(job.provider) ? 'python3' : null);
@@ -23,7 +24,9 @@ function run(job) {
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     child.on('error', reject);
-    child.on('close', (code) => code === 0 ? resolve({ provider: job.provider, stdout: stdout.slice(-4000), outputPath: job.outputPath }) : reject(new Error(`${job.provider} exited with ${code}: ${stderr.slice(-2000)}`)));
+    child.on('close', (code) => code === 0
+      ? resolve({ provider: job.provider, stdout: stdout.slice(-4000), outputPath: job.outputPath, processingMs: Math.round(performance.now() - startedAt) })
+      : reject(new Error(`${job.provider} exited with ${code}: ${stderr.slice(-2000)}`)));
   });
 }
 
