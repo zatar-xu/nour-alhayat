@@ -9,26 +9,14 @@ RUN cd innertube-fallback && gradle shadowJar --no-daemon
 FROM eclipse-temurin:21-jre AS java-runtime
 FROM node:22-bookworm-slim
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 python3-pip git wget ca-certificates ffmpeg chromium \
-     build-essential pkg-config autoconf automake libtool \
+  && apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates ffmpeg chromium \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV HF_HOME=/opt/hf-cache
 COPY nour-alhayat/backend/package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
-RUN git clone --depth 1 https://github.com/xiph/rnnoise.git /tmp/rnnoise \
-  && cd /tmp/rnnoise \
-  && ./autogen.sh \
-  && ./configure --disable-examples \
-  && make -j2 \
-  && make install \
-  && ldconfig \
-  && rm -rf /tmp/rnnoise \
-  && apt-get purge -y --auto-remove build-essential autoconf automake libtool pkg-config \
-  && rm -rf /var/lib/apt/lists/*
 RUN python3 -m pip install --break-system-packages --no-cache-dir \
-  "yt-dlp[default]==2026.12.12" "curl-cffi==0.17.1" "bgutil-ytdlp-pot-provider==2.0.2" "pytubefix==11.3.0" "faster-whisper==1.2.0" \
-  "deepfilternet==0.5.4" "demucs==4.0.1" "onnxruntime==1.23.2" "numpy==1.26.4"
+  "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2"
 # Warm the small Arabic model into the image so the first word-sync request
 # does not download a model through the Railway request path.
 RUN python3 -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu', compute_type='int8')"
