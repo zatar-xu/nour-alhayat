@@ -308,6 +308,11 @@ app.get('/api/v1/audio-workers/metrics', (_req, res) => res.json({
   jobs: audioWorkers.list().slice(0, 20),
   native: 'Use the native mixer performanceMetrics() for callback latency and buffer underruns.',
 }));
+app.get('/api/v1/audio-workers/models', async (_req, res) => {
+  const file = process.env.AUDIO_MODEL_STATUS_FILE || path.join(cacheDir, 'models-status.json');
+  try { return res.json(JSON.parse(await fs.promises.readFile(file, 'utf8'))); }
+  catch { return res.status(202).json({ complete: false, providers: {}, status: 'warming' }); }
+});
 app.get('/api/stream', proxyStream);
 app.get('/api/video-stream', proxyMuxedVideo);
 
