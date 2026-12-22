@@ -66,9 +66,10 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
             raise RuntimeError('DeepFilterNet produced no output')
         shutil.copyfile(outputs[0], output_path)
     else:
-        command = ['python3', '-m', 'demucs', '-d', 'cpu', '--out', temp]
-        if args.model:
-            command += ['-n', args.model]
+        # mdx_q is the quantized Demucs model and fits Railway's 1GB worker
+        # tier; htdemucs can OOM the VM before it produces a response.
+        command = ['python3', '-m', 'demucs', '-d', 'cpu', '-n', args.model or 'mdx_q',
+                   '--segment', '10', '--shifts', '0', '--overlap', '0.1', '--out', temp]
         command.append(str(input_path))
         subprocess.run(command, check=True)
         outputs = sorted(Path(temp).rglob('*'))
