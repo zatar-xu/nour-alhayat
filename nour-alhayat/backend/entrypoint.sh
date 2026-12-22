@@ -10,7 +10,8 @@ export AUDIO_MODEL_STATUS_FILE="${AUDIO_MODEL_STATUS_FILE:-${MEDIA_CACHE_DIR:-${
 
 node /opt/bgutil-ytdlp-pot-provider/server/build/main.js --host 127.0.0.1 --port 4416 &
 java -jar /opt/innertube-fallback.jar &
-# Download/verify audio model weights asynchronously; the API remains available
-# while cold weights are populated in the Railway volume/cache.
-python3 audioWorkers/model_warmup.py >/tmp/audio-model-warmup.log 2>&1 &
+if [ "${AUDIO_MODEL_WARMUP:-false}" = "true" ]; then
+  # Opt-in so model downloads never starve the API during a cold deployment.
+  python3 audioWorkers/model_warmup.py >/tmp/audio-model-warmup.log 2>&1 &
+fi
 exec node index.js
