@@ -55,7 +55,9 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
             target.setnchannels(channels); target.setsampwidth(2); target.setframerate(48000)
             target.writeframes(result.astype(np.int16).tobytes())
     elif args.provider == 'deepfilternet':
-        command = ['deepFilter', str(input_path), '--output-dir', temp, '--compensate-delay']
+        # DeepFilterNet 0.5.x compensates delay by default; older releases
+        # accepted --compensate-delay, but current CLI rejects that flag.
+        command = ['deepFilter', str(input_path), '--output-dir', temp]
         if args.model:
             command += ['--model-base-dir', args.model]
         subprocess.run(command, check=True)
