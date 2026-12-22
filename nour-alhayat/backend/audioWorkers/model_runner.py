@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
     else:
         # mdx_q is the quantized Demucs model and fits Railway's 1GB worker
         # tier; htdemucs can OOM the VM before it produces a response.
-        command = ['python3', '-m', 'demucs', '-d', 'cpu', '-n', args.model or 'mdx_q',
+        command = ['python3', '-m', 'demucs', '-d', 'cpu', '-n', args.model or 'mdx',
                    '--segment', '10', '--shifts', '0', '--overlap', '0.1', '--out', temp]
         command.append(str(input_path))
         subprocess.run(command, check=True)
