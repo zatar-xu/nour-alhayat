@@ -2,8 +2,13 @@
 set -eu
 
 if [ -n "${YTDLP_COOKIES_B64:-}" ]; then
-  printf '%s' "$YTDLP_COOKIES_B64" | base64 -d > /tmp/youtube-cookies.txt
-  export YTDLP_COOKIES_FILE=/tmp/youtube-cookies.txt
+  # A malformed/line-wrapped secret must not prevent the HTTP API from booting.
+  if printf '%s' "$YTDLP_COOKIES_B64" | base64 -d > /tmp/youtube-cookies.txt 2>/tmp/cookies-decode.error; then
+    export YTDLP_COOKIES_FILE=/tmp/youtube-cookies.txt
+  else
+    rm -f /tmp/youtube-cookies.txt
+    echo 'warning: YTDLP_COOKIES_B64 could not be decoded; starting without cookies' >&2
+  fi
 fi
 
 export AUDIO_MODEL_STATUS_FILE="${AUDIO_MODEL_STATUS_FILE:-${MEDIA_CACHE_DIR:-${RAILWAY_VOLUME_MOUNT_PATH:-/app/cache}}/models-status.json}"
