@@ -20,6 +20,9 @@
 #if defined(NOUR_HAS_KFR)
 #include <kfr/all.hpp>
 #endif
+#if defined(NOUR_HAS_LSP_DSP_UNITS)
+#include <lsp-plug.in/dsp-units/util/Depopper.h>
+#endif
 
 namespace nour::audio {
 
@@ -92,6 +95,21 @@ class KfrRmsAdapter final {
   kfr::univector<float> samples_{};
 #endif
   int maximumBlockSize_ = 0;
+};
+
+class LspDepopperAdapter final {
+ public:
+  void prepare(double sampleRate, int maximumBlockSize) noexcept;
+  void reset() noexcept;
+  bool process(juce::AudioBuffer<float>& buffer) noexcept;
+ private:
+#if defined(NOUR_HAS_LSP_DSP_UNITS)
+  lsp::dspu::Depopper depopper_{};
+  std::vector<float> envelope_{};
+  std::vector<float> gain_{};
+#endif
+  int maximumBlockSize_ = 0;
+  bool ready_ = false;
 };
 
 }  // namespace nour::audio

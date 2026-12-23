@@ -43,6 +43,7 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   daisyLimiter_.prepare();
   chowSoftClip_.prepare(spec);
   kfrRms_.prepare(maximumBlockSize);
+  lspDepopper_.prepare(sampleRate_, maximumBlockSize);
   truePeakOversampler_.initProcessing(static_cast<size_t>(std::max(1, maximumBlockSize)));
   truePeakOversampler_.reset();
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
@@ -98,6 +99,7 @@ void MixerEngine::reset() noexcept {
   externalDspReverb_.reset();
   chorus_.reset();
   phaseVocoder_.reset();
+  lspDepopper_.reset();
   truePeakOversampler_.reset();
   for (auto& band : multibandCompressors_) band.reset();
   for (auto& channelFilters : multibandFilters_)
@@ -555,6 +557,7 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
     }
   }
   if (parameters_.restoration.noiseReduction || parameters_.restoration.deClick || parameters_.restoration.deClip) {
+    lspDepopper_.process(buffer);
     const auto noiseThreshold = juce::Decibels::decibelsToGain(parameters_.restoration.noiseThresholdDb);
     const auto noiseGain = juce::Decibels::decibelsToGain(-parameters_.restoration.reductionDb);
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {

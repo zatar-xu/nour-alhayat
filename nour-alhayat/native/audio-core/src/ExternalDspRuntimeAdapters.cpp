@@ -160,4 +160,39 @@ float KfrRmsAdapter::process(const juce::AudioBuffer<float>& buffer) noexcept {
 #endif
 }
 
+void LspDepopperAdapter::prepare(double sampleRate, int maximumBlockSize) noexcept {
+  maximumBlockSize_ = std::max(1, maximumBlockSize);
+#if defined(NOUR_HAS_LSP_DSP_UNITS)
+  depopper_.construct();
+  ready_ = depopper_.init(static_cast<size_t>(sampleRate), 8.0f, 12.0f);
+  envelope_.assign(static_cast<std::size_t>(maximumBlockSize_), 0.0f);
+  gain_.assign(static_cast<std::size_t>(maximumBlockSize_), 1.0f);
+#else
+  (void)sampleRate;
+  ready_ = false;
+#endif
+}
+
+void LspDepopperAdapter::reset() noexcept {
+#if defined(NOUR_HAS_LSP_DSP_UNITS)
+  if (ready_) depopper_.reconfigure();
+#endif
+}
+
+bool LspDepopperAdapter::process(juce::AudioBuffer<float>& buffer) noexcept {
+#if defined(NOUR_HAS_LSP_DSP_UNITS)
+  if (!ready_ || buffer.getNumSamples() <= 0) return false;
+  const auto count = std::min(buffer.getNumSamples(), maximumBlockSize_);
+  for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+    auto* data = buffer.getWritePointer(channel);
+    depopper_.process(envelope_.data(), gain_.data(), data, static_cast<size_t>(count));
+    for (int sample = 0; sample < count; ++sample) data[sample] *= gain_[static_cast<std::size_t>(sample)];
+  }
+  return true;
+#else
+  (void)buffer;
+  return false;
+#endif
+}
+
 }  // namespace nour::audio

@@ -323,6 +323,7 @@ class MixerEngine final {
   DaisyLimiterAdapter daisyLimiter_{};
   ChowSoftClipAdapter chowSoftClip_{};
   KfrRmsAdapter kfrRms_{};
+  LspDepopperAdapter lspDepopper_{};
   std::array<float, 2> previousSamples_{};
   juce::dsp::IIR::Filter<float> loudnessHighPass_;
   juce::dsp::IIR::Filter<float> loudnessShelf_;
