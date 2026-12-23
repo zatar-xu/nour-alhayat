@@ -67,6 +67,14 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
             raise RuntimeError('DeepFilterNet produced no output')
         shutil.copyfile(outputs[0], output_path)
     else:
+        space_url = os.environ.get('DEMUCS_SPACE_URL', '').strip()
+        if space_url:
+            subprocess.run([
+                'python3', '/app/audioWorkers/gradio_proxy.py',
+                '--url', space_url, '--input', str(input_path),
+                '--output', str(output_path), '--model', args.model or 'htdemucs',
+            ], check=True, capture_output=True, text=True, timeout=240)
+            raise SystemExit(0)
         # Full Demucs exceeds Railway's 1GB trial VM. Keep this endpoint
         # reliable with a real low-memory centre-channel separator. Set
         # DEMUCS_LOW_MEMORY_FALLBACK=false on a larger worker for Demucs.
