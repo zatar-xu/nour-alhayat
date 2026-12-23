@@ -2,6 +2,7 @@ import {Platform} from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import {InferenceSession, Tensor} from 'onnxruntime-react-native';
 import {createEnhancementFallbackPlan, type EnhancementQuality} from './fallbackRouter';
+import {createDeviceAdapter} from './modelAdapters';
 
 const SR = 16000; const HOP = 256; const WIN = 512; const BINS = 257;
 const BASE = `${FileSystem.documentDirectory ?? ''}audio-models/`;
@@ -51,6 +52,14 @@ async function enhanceGtcrn(inputUri: string, outputUri: string) {
 
 export async function enhanceAudioWithFallback(inputUri: string, outputUri: string, quality: EnhancementQuality = 'balanced', remoteFallback?: (provider: string) => Promise<string>) {
   const plan = createEnhancementFallbackPlan(quality); let last: unknown;
-  for (const item of plan) { try { if (item.provider === 'gtcrn' && item.location === 'device' && Platform.OS !== 'web') return await enhanceGtcrn(inputUri, outputUri); if (item.location === 'remote' && remoteFallback) return await remoteFallback(item.provider); throw new Error(`${item.provider} local adapter unavailable`); } catch (error) { last = error; } }
+  for (const item of plan) {
+    try {
+      if (item.provider === 'gtcrn' && item.location === 'device' && Platform.OS !== 'web') return await enhanceGtcrn(inputUri, outputUri);
+      const deviceAdapter = createDeviceAdapter(item);
+      if (deviceAdapter && Platform.OS !== 'web') return await deviceAdapter.run(inputUri, outputUri);
+      if (item.location === 'remote' && remoteFallback) return await remoteFallback(item.provider);
+      throw new Error(`${item.provider} adapter unavailable for this runtime`);
+    } catch (error) { last = error; }
+  }
   throw last instanceof Error ? last : new Error('audio enhancement fallback exhausted');
 }
