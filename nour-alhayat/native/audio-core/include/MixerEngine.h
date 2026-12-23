@@ -321,6 +321,8 @@ class MixerEngine final {
   float maxProcessMs_ = 0.0f;
   std::uint64_t bufferUnderruns_ = 0;
   DaisyLimiterAdapter daisyLimiter_{};
+  ChowSoftClipAdapter chowSoftClip_{};
+  KfrRmsAdapter kfrRms_{};
   std::array<float, 2> previousSamples_{};
   juce::dsp::IIR::Filter<float> loudnessHighPass_;
   juce::dsp::IIR::Filter<float> loudnessShelf_;

@@ -41,6 +41,8 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   chorus_.prepare(spec);
   phaseVocoder_.prepare(sampleRate_, channels_);
   daisyLimiter_.prepare();
+  chowSoftClip_.prepare(spec);
+  kfrRms_.prepare(maximumBlockSize);
   truePeakOversampler_.initProcessing(static_cast<size_t>(std::max(1, maximumBlockSize)));
   truePeakOversampler_.reset();
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
@@ -611,7 +613,8 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   if (parameters_.advanced.saturationEnabled && parameters_.advanced.saturationMix > 0.0f) {
     const auto drive = parameters_.advanced.saturationDrive;
     const auto mix = parameters_.advanced.saturationMix;
-    for (int channel = 0; channel < numChannels; ++channel) {
+    const auto providerHandled = chowSoftClip_.process(buffer, drive, mix);
+    for (int channel = 0; channel < numChannels && !providerHandled; ++channel) {
       auto* data = buffer.getWritePointer(channel);
       for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
         const auto dry = data[sample];
@@ -927,6 +930,9 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   }
   lastPeak_ = peak;
   lastRms_ = meterSamples > 0.0 ? static_cast<float>(std::sqrt(squareSum / meterSamples)) : 0.0f;
+#if defined(NOUR_HAS_KFR)
+  lastRms_ = kfrRms_.process(buffer);
+#endif
   clipping_ = peak >= 0.999f;
   // ITU-style true-peak measurement: 8x polyphase FIR oversampling.
   // Oversampling is preallocated in prepare(), so the audio callback does not allocate.

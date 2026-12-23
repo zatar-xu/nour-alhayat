@@ -103,4 +103,61 @@ bool SoundTouchPitchAdapter::process(juce::AudioBuffer<float>& buffer, float sem
 #endif
 }
 
+void ChowSoftClipAdapter::prepare(const juce::dsp::ProcessSpec& spec) noexcept {
+#if defined(NOUR_HAS_CHOWDSP)
+  clipper_.prepare(spec);
+  ready_ = true;
+#else
+  (void)spec;
+  ready_ = false;
+#endif
+}
+
+bool ChowSoftClipAdapter::process(juce::AudioBuffer<float>& buffer, float drive, float mix) noexcept {
+#if defined(NOUR_HAS_CHOWDSP)
+  if (!ready_ || mix <= 0.0f) return false;
+  const auto wet = std::clamp(mix, 0.0f, 1.0f);
+  const auto gain = std::clamp(drive, 0.1f, 8.0f);
+  for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+    auto* data = buffer.getWritePointer(channel);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      const auto dry = data[sample];
+      const auto processed = chowdsp::SoftClipper<5, float>::processSample(dry * gain);
+      data[sample] = dry * (1.0f - wet) + processed * wet;
+    }
+  }
+  return true;
+#else
+  (void)buffer; (void)drive; (void)mix;
+  return false;
+#endif
+}
+
+void KfrRmsAdapter::prepare(int maximumBlockSize) noexcept {
+  maximumBlockSize_ = std::max(1, maximumBlockSize);
+#if defined(NOUR_HAS_KFR)
+  samples_.assign(static_cast<std::size_t>(maximumBlockSize_), 0.0f);
+#endif
+}
+
+float KfrRmsAdapter::process(const juce::AudioBuffer<float>& buffer) noexcept {
+#if defined(NOUR_HAS_KFR)
+  const auto count = std::min(buffer.getNumSamples(), maximumBlockSize_);
+  if (count <= 0 || buffer.getNumChannels() <= 0) return 0.0f;
+  for (int i = 0; i < count; ++i) {
+    float sum = 0.0f;
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+      sum += buffer.getSample(channel, i);
+    samples_[static_cast<std::size_t>(i)] = sum / static_cast<float>(buffer.getNumChannels());
+  }
+  samples_.resize(static_cast<std::size_t>(count));
+  const auto energy = kfr::sumsqr(samples_);
+  samples_.resize(static_cast<std::size_t>(maximumBlockSize_));
+  return std::sqrt(std::max(0.0f, energy / static_cast<float>(count)));
+#else
+  (void)buffer;
+  return 0.0f;
+#endif
+}
+
 }  // namespace nour::audio

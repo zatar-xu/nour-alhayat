@@ -14,6 +14,12 @@
 #if defined(NOUR_HAS_SOUNDTOUCH)
 #include "SoundTouch.h"
 #endif
+#if defined(NOUR_HAS_CHOWDSP)
+#include "chowdsp_waveshapers/Waveshapers/chowdsp_SoftClipper.h"
+#endif
+#if defined(NOUR_HAS_KFR)
+#include <kfr/all.hpp>
+#endif
 
 namespace nour::audio {
 
@@ -57,6 +63,35 @@ class SoundTouchPitchAdapter final {
   int channels_ = 2;
   int maximumBlockSize_ = 0;
   bool ready_ = false;
+};
+
+// ChowDSP's normalized polynomial waveshaper is used by the saturation insert.
+// It is a real provider-backed path; the JUCE path remains the fallback when
+// the optional provider is not present in a platform build.
+class ChowSoftClipAdapter final {
+ public:
+  void prepare(const juce::dsp::ProcessSpec& spec) noexcept;
+  bool process(juce::AudioBuffer<float>& buffer, float drive, float mix) noexcept;
+
+ private:
+#if defined(NOUR_HAS_CHOWDSP)
+  chowdsp::SoftClipper<5, float> clipper_{};
+#endif
+  bool ready_ = false;
+};
+
+// KFR is used for the realtime RMS reduction. The vector is reserved during
+// prepare(), so the audio callback does not allocate.
+class KfrRmsAdapter final {
+ public:
+  void prepare(int maximumBlockSize) noexcept;
+  float process(const juce::AudioBuffer<float>& buffer) noexcept;
+
+ private:
+#if defined(NOUR_HAS_KFR)
+  kfr::univector<float> samples_{};
+#endif
+  int maximumBlockSize_ = 0;
 };
 
 }  // namespace nour::audio
