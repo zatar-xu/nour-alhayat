@@ -37,3 +37,13 @@ jobs:
         run: |
           cmake --build "$RUNNER_TEMP/nour-audio-build" --target nour_external_dsp_probe -j2
           ctest --test-dir "$RUNNER_TEMP/nour-audio-build" --output-on-failure -R nour_external_dsp_probe
+      - name: Configure runtime adapter build
+        run: |
+          cmake -S native/audio-core -B "$RUNNER_TEMP/nour-audio-runtime-build" \
+            -DNOUR_AUDIO_CORE_TESTS=ON \
+            -DNOUR_EXTERNAL_DSP_RUNTIME=ON \
+            -DNOUR_EXTERNAL_DSP_ROOT="$RUNNER_TEMP/nour-realtime-dsp"
+      - name: Build runtime adapters and run tests
+        run: |
+          cmake --build "$RUNNER_TEMP/nour-audio-runtime-build" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/nour-audio-runtime-build" --output-on-failure

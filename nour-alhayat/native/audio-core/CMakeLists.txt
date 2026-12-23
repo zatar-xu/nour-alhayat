@@ -16,6 +16,7 @@ add_library(nour_audio_core STATIC
   src/MixerEngine.cpp
   src/PhaseVocoderProcessor.cpp
   src/OfflineRenderer.cpp
+  src/ExternalDspReverb.cpp
 )
 target_include_directories(nour_audio_core PUBLIC include)
 target_link_libraries(nour_audio_core PUBLIC
@@ -68,4 +69,13 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
   target_link_libraries(nour_audio_core PUBLIC DaisySP)
   target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_DAISYSP=1)
   target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/daisysp/Source")
+  if(NOT EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/FFTConvolver.cpp")
+    message(FATAL_ERROR "NOUR_EXTERNAL_DSP_ROOT/fftconvolver is required when NOUR_EXTERNAL_DSP_RUNTIME=ON")
+  endif()
+  target_sources(nour_audio_core PRIVATE
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/FFTConvolver.cpp"
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/AudioFFT.cpp"
+    "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/Utilities.cpp")
+  target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver")
+  target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_FFTCONVOLVER=1)
 endif()

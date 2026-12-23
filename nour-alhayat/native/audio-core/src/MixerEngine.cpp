@@ -37,6 +37,7 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   modulationDelay_.prepare(spec);
   modulationDelay_.setMaximumDelayInSamples(static_cast<int>(sampleRate_ * 2.0));
   reverb_.prepare(spec);
+  externalDspReverb_.prepare(sampleRate_, maximumBlockSize, channels_);
   chorus_.prepare(spec);
   phaseVocoder_.prepare(sampleRate_, channels_);
 #if defined(NOUR_HAS_DAISYSP)
@@ -94,6 +95,7 @@ void MixerEngine::reset() noexcept {
   modulationDelay_.reset();
   modulationPhase_ = 0.0f;
   reverb_.reset();
+  externalDspReverb_.reset();
   chorus_.reset();
   phaseVocoder_.reset();
   truePeakOversampler_.reset();
@@ -668,6 +670,8 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
                                           static_cast<size_t>(buffer.getNumSamples()));
     juce::dsp::ProcessContextReplacing<float> auxContext(auxBlock);
     reverb_.process(auxContext);
+    if (parameters_.reverbMode == 4)
+      externalDspReverb_.process(auxBuffer_, parameters_.reverbWet);
     const auto returnGain = juce::Decibels::decibelsToGain(parameters_.fxReturnDb);
     const auto parallel = parameters_.parallelMix;
     for (int channel = 0; channel < auxChannels; ++channel) {

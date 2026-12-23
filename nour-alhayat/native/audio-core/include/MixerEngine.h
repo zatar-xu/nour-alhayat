@@ -7,6 +7,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "PhaseVocoderProcessor.h"
+#include "ExternalDspReverb.h"
 
 #if defined(NOUR_HAS_DAISYSP)
 #include <Dynamics/limiter.h>
@@ -291,6 +292,7 @@ class MixerEngine final {
   juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> modulationDelay_{48000};
   float modulationPhase_ = 0.0f;
   juce::dsp::Reverb reverb_;
+  ExternalDspReverb externalDspReverb_;
   juce::dsp::Chorus<float> chorus_;
   juce::AudioBuffer<float> auxBuffer_;
   juce::AudioBuffer<float> subgroupBuffer_;
