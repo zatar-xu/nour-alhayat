@@ -26,6 +26,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
   ../../../../../native/audio-core/src/MixerEngine.cpp
   ../../../../../native/audio-core/src/PhaseVocoderProcessor.cpp
   ../../../../../native/audio-core/src/OfflineRenderer.cpp
+  ../../../../../native/audio-core/src/ExternalDspReverb.cpp
+  ../../../../../native/audio-core/src/ExternalDspRuntimeAdapters.cpp
   OnLoad.cpp
 )
 target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
