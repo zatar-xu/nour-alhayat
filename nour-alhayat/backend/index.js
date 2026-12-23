@@ -313,6 +313,15 @@ app.get('/api/v1/audio-workers/models', async (_req, res) => {
   try { return res.json(JSON.parse(await fs.promises.readFile(file, 'utf8'))); }
   catch { return res.status(202).json({ complete: false, providers: {}, status: 'warming' }); }
 });
+app.get('/api/v1/audio-workers/fallback-plan', (_req, res) => res.json({
+  providers: [
+    { id: 'mossformer2', location: 'device', sampleRate: 48000, quality: 'maximum' },
+    { id: 'dpdfnet', location: 'device', sampleRate: 48000, quality: 'balanced' },
+    { id: 'gtcrn', location: 'device', sampleRate: 16000, quality: 'fast' },
+    { id: 'remote', location: 'railway-or-zerogpu', quality: 'last-resort' },
+  ],
+  policy: 'device-first',
+}));
 app.post('/api/v1/audio-workers/smoke', async (_req, res) => {
   if (process.env.AUDIO_WORKER_SMOKE_ENABLED !== 'true') return res.status(404).json({ error: 'worker smoke disabled' });
   const sampleRate = 48000;

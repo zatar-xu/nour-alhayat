@@ -44,3 +44,18 @@ The fixture generator creates a 1 kHz sine baseline, an impulse, and determinist
 - `DEMUCS_LOW_MEMORY_FALLBACK=true`: fallback when no Space is configured.
 - `ONNX_MODEL_PATH`: optional `.onnx` model path; the ONNX worker validates the model and processes PCM through `onnxruntime`.
 - The bundled `models/gtcrn_stream.onnx` is a pretrained GTCRN speech-enhancement model. It is a 16 kHz mono streaming model; `gtcrn_infer.py` performs the required STFT/state processing and resamples the result back to the source WAV format.
+
+## Device-first fallback policy
+
+The mobile layer now exposes `services/audioEnhancement/fallbackRouter.ts` and
+selects models in this order:
+
+1. MossFormer2 SE 48K on a strong device.
+2. DPDFNet 48K for balanced local streaming.
+3. GTCRN for weak devices and low-latency mode.
+4. Railway/ZeroGPU only as the last resort.
+
+The model URLs are downloaded on demand rather than bundled into the APK. The
+mobile execution adapter uses ONNX Runtime Mobile in the native build; Android
+can use XNNPACK/NNAPI and iOS can use XNNPACK/CoreML. The fallback plan endpoint
+is `/api/v1/audio-workers/fallback-plan`.
