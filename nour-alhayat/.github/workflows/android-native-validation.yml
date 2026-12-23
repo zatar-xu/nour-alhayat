@@ -44,3 +44,8 @@ jobs:
           grep -q 'NativeProfessionalAudio.cpp' android/app/src/main/jni/CMakeLists.txt
           grep -q 'CMAKE_ANDROID_STL_TYPE c++_shared' android/app/src/main/jni/CMakeLists.txt
           git diff --check
+      - name: Compile Android native debug artifact
+        working-directory: android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace

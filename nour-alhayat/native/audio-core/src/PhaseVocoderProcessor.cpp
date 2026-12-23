@@ -17,6 +17,7 @@ void PhaseVocoderProcessor::prepare(double sampleRate, int channels) noexcept {
     windowValues_[static_cast<std::size_t>(index)] = 0.5f - 0.5f * std::cos(kTwoPi * static_cast<float>(index) / static_cast<float>(kSize - 1));
   reset();
   signalsmithPitch_.prepare(sampleRate_, channels_);
+  soundTouchPitch_.prepare(sampleRate_, channels_, kSize);
 }
 
 void PhaseVocoderProcessor::reset() noexcept {
@@ -34,6 +35,7 @@ void PhaseVocoderProcessor::reset() noexcept {
   nextFrameStart_ = 0;
   outputAbsolute_ = 0;
   signalsmithPitch_.reset();
+  soundTouchPitch_.reset();
 }
 
 float PhaseVocoderProcessor::wrapPhase(float phase) const noexcept {
@@ -118,6 +120,7 @@ void PhaseVocoderProcessor::process(juce::AudioBuffer<float>& buffer, float spec
   // path because it owns the Wiener-style suppression state.
   if (std::abs(spectralRatio - 1.0f) > 0.0001f && dereverbAmount <= 0.0f && denoiseAmount <= 0.0f) {
     if (signalsmithPitch_.process(buffer, spectralRatio)) return;
+    if (soundTouchPitch_.process(buffer, 12.0f * std::log2(spectralRatio))) return;
   }
   for (int sample = 0; sample < samples; ++sample) {
     for (int channel = 0; channel < channels_; ++channel)

@@ -50,6 +50,7 @@ class PhaseVocoderProcessor final {
   std::int64_t nextFrameStart_ = 0;
   std::int64_t outputAbsolute_ = 0;
   SignalsmithPitchAdapter signalsmithPitch_{};
+  SoundTouchPitchAdapter soundTouchPitch_{};
 };
 
 }  // namespace nour::audio

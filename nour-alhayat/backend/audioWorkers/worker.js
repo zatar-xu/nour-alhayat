@@ -64,7 +64,7 @@ async function runRemote(job) {
   const payload = await response.json();
   if (!payload.audioBase64) throw new Error('remote audio worker returned no audio');
   fs.writeFileSync(job.outputPath, Buffer.from(payload.audioBase64, 'base64'));
-  return { provider: job.provider, outputPath: job.outputPath, processingMs: Math.round(performance.now() - startedAt), remote: true };
+  return { provider: job.provider, outputPath: job.outputPath, processingMs: payload.metrics?.processingMs || Math.round(performance.now() - startedAt), remote: true, metrics: payload.metrics || null };
 }
 
 parentPort.on('message', async ({ id, job }) => {

@@ -60,4 +60,47 @@ void DaisyLimiterAdapter::process(juce::AudioBuffer<float>& buffer) noexcept {
 #endif
 }
 
+void SoundTouchPitchAdapter::prepare(double sampleRate, int channels, int maximumBlockSize) {
+  channels_ = std::clamp(channels, 1, 2);
+  maximumBlockSize_ = std::max(1, maximumBlockSize);
+#if defined(NOUR_HAS_SOUNDTOUCH)
+  engine_.setSampleRate(static_cast<uint>(sampleRate));
+  engine_.setChannels(static_cast<uint>(channels_));
+  engine_.setTempo(1.0f);
+  interleaved_.assign(static_cast<std::size_t>(maximumBlockSize_) * static_cast<std::size_t>(channels_), 0.0f);
+  ready_ = true;
+#else
+  (void)sampleRate; (void)maximumBlockSize;
+  ready_ = false;
+#endif
+}
+
+void SoundTouchPitchAdapter::reset() noexcept {
+#if defined(NOUR_HAS_SOUNDTOUCH)
+  if (ready_) engine_.clear();
+#endif
+}
+
+bool SoundTouchPitchAdapter::process(juce::AudioBuffer<float>& buffer, float semitones) noexcept {
+#if defined(NOUR_HAS_SOUNDTOUCH)
+  if (!ready_ || std::abs(semitones) <= 0.0001f) return false;
+  const auto samples = std::min(buffer.getNumSamples(), maximumBlockSize_);
+  engine_.setPitchSemiTones(semitones);
+  for (int sample = 0; sample < samples; ++sample)
+    for (int channel = 0; channel < channels_; ++channel)
+      interleaved_[static_cast<std::size_t>(sample * channels_ + channel)] = buffer.getSample(channel, sample);
+  engine_.putSamples(interleaved_.data(), static_cast<uint>(samples));
+  std::fill(interleaved_.begin(), interleaved_.begin() + static_cast<std::ptrdiff_t>(samples * channels_), 0.0f);
+  const auto available = std::min<uint>(engine_.numSamples(), static_cast<uint>(samples));
+  if (available > 0) engine_.receiveSamples(interleaved_.data(), available);
+  for (int sample = 0; sample < samples; ++sample)
+    for (int channel = 0; channel < channels_; ++channel)
+      buffer.setSample(channel, sample, interleaved_[static_cast<std::size_t>(sample * channels_ + channel)]);
+  return true;
+#else
+  (void)buffer; (void)semitones;
+  return false;
+#endif
+}
+
 }  // namespace nour::audio
