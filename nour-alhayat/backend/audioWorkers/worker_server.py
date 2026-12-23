@@ -53,7 +53,7 @@ class Handler(BaseHTTPRequestHandler):
             if size > int(os.environ.get('AUDIO_WORKER_MAX_BYTES', 100 * 1024 * 1024)): raise ValueError('audio payload too large')
             request = json.loads(self.rfile.read(size))
             provider = request['provider']; model = request.get('model', '')
-            if provider not in {'rnnoise', 'deepfilternet', 'demucs', 'onnx'}: raise ValueError('unsupported provider')
+            if provider not in {'rnnoise', 'deepfilternet', 'demucs', 'onnx', 'dpdfnet'}: raise ValueError('unsupported provider')
             with tempfile.TemporaryDirectory(dir=ROOT) as temp:
                 source = Path(temp) / 'input.wav'; output = Path(temp) / 'output.wav'
                 source.write_bytes(base64.b64decode(request['audioBase64'], validate=True))

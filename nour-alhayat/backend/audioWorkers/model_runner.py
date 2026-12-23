@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--provider', required=True, choices=['rnnoise', 'deepfilternet', 'demucs', 'onnx'])
+parser.add_argument('--provider', required=True, choices=['rnnoise', 'deepfilternet', 'demucs', 'onnx', 'dpdfnet'])
 parser.add_argument('--input', required=True)
 parser.add_argument('--output', required=True)
 parser.add_argument('--model', default='')
@@ -71,6 +71,24 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
         if not model_path or not Path(model_path).is_file():
             raise RuntimeError('ONNX worker requires --model or ONNX_MODEL_PATH pointing to an .onnx file')
         subprocess.run(['python3', '/app/audioWorkers/gtcrn_infer.py', '--input', str(input_path), '--output', str(output_path), '--model', model_path], check=True)
+    elif args.provider == 'dpdfnet':
+        import sherpa_onnx
+        with wave.open(str(input_path), 'rb') as source:
+            channels = source.getnchannels(); rate = source.getframerate()
+            frames = source.readframes(source.getnframes())
+        pcm = np.frombuffer(frames, dtype=np.int16).reshape(-1, channels).astype(np.float32) / 32768.0
+        samples = np.ascontiguousarray(pcm.mean(axis=1), dtype=np.float32)
+        model_path = model or os.environ.get('DPDFNET_MODEL_PATH', '/app/audioWorkers/models/dpdfnet2_48khz_hr.onnx')
+        config = sherpa_onnx.OfflineSpeechDenoiserConfig(
+            model=sherpa_onnx.OfflineSpeechDenoiserModelConfig(
+                dpdfnet=sherpa_onnx.OfflineSpeechDenoiserDpdfNetModelConfig(model=model_path),
+                num_threads=int(os.environ.get('DPDFNET_NUM_THREADS', '1')),
+                debug=False, provider='cpu'))
+        if not config.validate(): raise RuntimeError('invalid DPDFNet sherpa-onnx configuration')
+        result = sherpa_onnx.OfflineSpeechDenoiser(config).run(samples, rate)
+        with wave.open(str(output_path), 'wb') as target:
+            target.setnchannels(1); target.setsampwidth(2); target.setframerate(result.sample_rate)
+            target.writeframes(np.clip(np.asarray(result.samples) * 32768.0, -32768, 32767).astype(np.int16).tobytes())
     else:
         space_url = os.environ.get('DEMUCS_SPACE_URL', '').strip()
         if space_url:
