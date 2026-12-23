@@ -28,13 +28,20 @@ class AudioWorkerPool {
     if (resolved !== this.rootDir && !resolved.startsWith(`${this.rootDir}${path.sep}`)) throw new Error('worker path escapes media root');
     return resolved;
   }
+  #safeModel(value) {
+    if (!value) return '';
+    const resolved = path.resolve(String(value));
+    const bundled = path.resolve(__dirname, 'models');
+    if (resolved !== bundled && !resolved.startsWith(`${bundled}${path.sep}`)) throw new Error('worker model path is not bundled');
+    return resolved;
+  }
   #drain() {
     while (this.active < this.concurrency && this.queue.length) {
       const item = this.queue.shift(); const job = this.jobs.get(item.id);
       let inputPath; let outputPath; let modelPath;
       try {
         inputPath = this.#safeFile(item.input.inputPath); outputPath = this.#safeFile(item.input.outputPath);
-        modelPath = item.input.modelPath ? this.#safeFile(item.input.modelPath) : '';
+        modelPath = item.input.modelPath ? this.#safeModel(item.input.modelPath) : '';
       } catch (error) {
         Object.assign(job, { status: 'failed', error: error.message, finishedAt: Date.now() });
         continue;
