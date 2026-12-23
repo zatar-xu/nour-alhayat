@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
         signal = pcm.astype(np.float32).reshape(-1, channels).T / 32768.0
         session = ort.InferenceSession(model_path, providers=['CPUExecutionProvider'])
         input_meta = session.get_inputs()[0]
-        tensor = signal[:1][None, ...] if len(signal) > 1 else signal[None, ...]
+        tensor = signal[None, ...]
         result = session.run(None, {input_meta.name: tensor.astype(np.float32)})[0]
         result = np.asarray(result).squeeze()
         result = np.clip(result, -1.0, 1.0)
