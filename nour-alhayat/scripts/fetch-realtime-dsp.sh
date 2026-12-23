@@ -23,6 +23,8 @@ clone_ref soundtouch https://github.com/RPCS3/soundtouch.git master
 clone_ref kfr https://github.com/kfrlib/kfr.git main
 clone_ref faust https://github.com/grame-cncm/faust.git master-dev
 clone_ref lsp-dsp-units https://github.com/lsp-plugins/lsp-dsp-units.git master
+clone_ref lsp-common-lib https://github.com/lsp-plugins/lsp-common-lib.git master
+clone_ref lsp-dsp-lib https://github.com/lsp-plugins/lsp-dsp-lib.git master
 
 printf 'NOUR_REALTIME_DSP_ROOT=%s\n' "$DEST"
 printf 'NOUR_SIGNALSMITH_HEADER=%s\n' "$DEST/signalsmith-stretch/signalsmith-stretch.h"
