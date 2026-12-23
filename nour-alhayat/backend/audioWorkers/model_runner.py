@@ -67,26 +67,10 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
             raise RuntimeError('DeepFilterNet produced no output')
         shutil.copyfile(outputs[0], output_path)
     elif args.provider == 'onnx':
-        import onnxruntime as ort
         model_path = args.model or os.environ.get('ONNX_MODEL_PATH', '')
         if not model_path or not Path(model_path).is_file():
             raise RuntimeError('ONNX worker requires --model or ONNX_MODEL_PATH pointing to an .onnx file')
-        with wave.open(str(input_path), 'rb') as source:
-            channels, rate = source.getnchannels(), source.getframerate()
-            pcm = np.frombuffer(source.readframes(source.getnframes()), dtype=np.int16)
-        signal = pcm.astype(np.float32).reshape(-1, channels).T / 32768.0
-        session = ort.InferenceSession(model_path, providers=['CPUExecutionProvider'])
-        input_meta = session.get_inputs()[0]
-        tensor = signal[None, ...]
-        result = session.run(None, {input_meta.name: tensor.astype(np.float32)})[0]
-        result = np.asarray(result).squeeze()
-        result = np.clip(result, -1.0, 1.0)
-        if result.ndim == 1:
-            result = np.repeat(result[None, :], channels, axis=0)
-        result = (result.T * 32768.0).astype(np.int16)
-        with wave.open(str(output_path), 'wb') as target:
-            target.setnchannels(result.shape[1]); target.setsampwidth(2); target.setframerate(rate)
-            target.writeframes(result.tobytes())
+        subprocess.run(['python3', '/app/audioWorkers/gtcrn_infer.py', '--input', str(input_path), '--output', str(output_path), '--model', model_path], check=True)
     else:
         space_url = os.environ.get('DEMUCS_SPACE_URL', '').strip()
         if space_url:
