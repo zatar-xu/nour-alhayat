@@ -6,6 +6,10 @@
 
 #include <juce_dsp/juce_dsp.h>
 
+#if defined(NOUR_HAS_SIGNALSMITH)
+#include "signalsmith-stretch.h"
+#endif
+
 namespace nour::audio {
 
 // Fixed-size, streaming STFT processor. It keeps all storage preallocated and
@@ -47,6 +51,9 @@ class PhaseVocoderProcessor final {
   std::int64_t inputAbsolute_ = 0;
   std::int64_t nextFrameStart_ = 0;
   std::int64_t outputAbsolute_ = 0;
+#if defined(NOUR_HAS_SIGNALSMITH)
+  signalsmith::stretch::SignalsmithStretch<float> signalsmithStretch_{7};
+#endif
 };
 
 }  // namespace nour::audio

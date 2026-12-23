@@ -78,4 +78,12 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
     "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver/Utilities.cpp")
   target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/fftconvolver")
   target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_FFTCONVOLVER=1)
+  if(NOT EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-stretch/signalsmith-stretch.h")
+    message(FATAL_ERROR "NOUR_EXTERNAL_DSP_ROOT/signalsmith-stretch is required when NOUR_EXTERNAL_DSP_RUNTIME=ON")
+  endif()
+  target_include_directories(nour_audio_core PUBLIC
+    "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-stretch"
+    "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-linear/include"
+    "${NOUR_EXTERNAL_DSP_ROOT}/signalsmith-linear")
+  target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_SIGNALSMITH=1)
 endif()
