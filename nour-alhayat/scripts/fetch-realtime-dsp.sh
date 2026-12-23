@@ -16,6 +16,13 @@ clone_ref signalsmith-stretch https://github.com/Signalsmith-Audio/signalsmith-s
 clone_ref signalsmith-linear https://github.com/Signalsmith-Audio/linear.git main
 clone_ref fftconvolver https://github.com/HiFi-LoFi/FFTConvolver.git non-uniform
 clone_ref daisysp https://github.com/daisyaudio/DaisySP.git master
+clone_ref chowdsp-utils https://github.com/Chowdhury-DSP/chowdsp_utils.git master
+clone_ref miniaudio https://github.com/mackron/miniaudio.git master
+clone_ref rnnoise https://github.com/xiph/rnnoise.git main
+clone_ref soundtouch https://github.com/RPCS3/soundtouch.git master
+clone_ref kfr https://github.com/kfrlib/kfr.git main
+clone_ref faust https://github.com/grame-cncm/faust.git master-dev
+clone_ref lsp-dsp-units https://github.com/lsp-plugins/lsp-dsp-units.git master
 
 printf 'NOUR_REALTIME_DSP_ROOT=%s\n' "$DEST"
 printf 'NOUR_SIGNALSMITH_HEADER=%s\n' "$DEST/signalsmith-stretch/signalsmith-stretch.h"

@@ -1,0 +1,39 @@
+name: external DSP adapters
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'native/audio-core/**'
+      - 'scripts/fetch-realtime-dsp.sh'
+      - 'scripts/verify-external-dsp.sh'
+      - '.github/workflows/external-dsp.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify manifest refs
+        run: bash scripts/verify-external-dsp.sh
+      - name: Fetch JUCE
+        env:
+          JUCE_VERSION: 8.0.8
+          JUCE_SHA256: 08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152
+        run: bash scripts/fetch-juce.sh
+      - name: Fetch optional DSP sources
+        run: bash scripts/fetch-realtime-dsp.sh "$RUNNER_TEMP/nour-realtime-dsp"
+      - name: Configure native probe
+        run: |
+          cmake -S native/audio-core -B "$RUNNER_TEMP/nour-audio-build" \
+            -DNOUR_AUDIO_CORE_TESTS=ON \
+            -DNOUR_EXTERNAL_DSP_PROBE=ON \
+            -DNOUR_EXTERNAL_DSP_ROOT="$RUNNER_TEMP/nour-realtime-dsp"
+      - name: Build and run deterministic probe
+        run: |
+          cmake --build "$RUNNER_TEMP/nour-audio-build" --target nour_external_dsp_probe -j2
+          ctest --test-dir "$RUNNER_TEMP/nour-audio-build" --output-on-failure -R nour_external_dsp_probe
