@@ -17,6 +17,7 @@ add_library(nour_audio_core STATIC
   src/PhaseVocoderProcessor.cpp
   src/OfflineRenderer.cpp
   src/ExternalDspReverb.cpp
+  src/ExternalDspRuntimeAdapters.cpp
 )
 target_include_directories(nour_audio_core PUBLIC include)
 target_link_libraries(nour_audio_core PUBLIC

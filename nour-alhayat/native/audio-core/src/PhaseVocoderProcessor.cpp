@@ -16,9 +16,7 @@ void PhaseVocoderProcessor::prepare(double sampleRate, int channels) noexcept {
   for (int index = 0; index < kSize; ++index)
     windowValues_[static_cast<std::size_t>(index)] = 0.5f - 0.5f * std::cos(kTwoPi * static_cast<float>(index) / static_cast<float>(kSize - 1));
   reset();
-#if defined(NOUR_HAS_SIGNALSMITH)
-  signalsmithStretch_.configure(channels_, kSize, kHop, true);
-#endif
+  signalsmithPitch_.prepare(sampleRate_, channels_);
 }
 
 void PhaseVocoderProcessor::reset() noexcept {
@@ -35,9 +33,7 @@ void PhaseVocoderProcessor::reset() noexcept {
   inputAbsolute_ = 0;
   nextFrameStart_ = 0;
   outputAbsolute_ = 0;
-#if defined(NOUR_HAS_SIGNALSMITH)
-  signalsmithStretch_.reset();
-#endif
+  signalsmithPitch_.reset();
 }
 
 float PhaseVocoderProcessor::wrapPhase(float phase) const noexcept {
@@ -117,22 +113,12 @@ void PhaseVocoderProcessor::processFrame(int channel, float spectralRatio, float
 void PhaseVocoderProcessor::process(juce::AudioBuffer<float>& buffer, float spectralRatio,
                                     float dereverbAmount, float denoiseAmount) noexcept {
   const auto samples = buffer.getNumSamples();
-#if defined(NOUR_HAS_SIGNALSMITH)
   // Signalsmith is used for the real pitch/formant path when restoration is
   // not requested. The existing phase-vocoder path remains the restoration
   // path because it owns the Wiener-style suppression state.
   if (std::abs(spectralRatio - 1.0f) > 0.0001f && dereverbAmount <= 0.0f && denoiseAmount <= 0.0f) {
-    std::array<const float*, 2> inputs{nullptr, nullptr};
-    std::array<float*, 2> outputs{nullptr, nullptr};
-    for (int channel = 0; channel < channels_; ++channel) {
-      inputs[static_cast<std::size_t>(channel)] = buffer.getReadPointer(channel);
-      outputs[static_cast<std::size_t>(channel)] = buffer.getWritePointer(channel);
-    }
-    signalsmithStretch_.setTransposeFactor(spectralRatio);
-    signalsmithStretch_.process(inputs, samples, outputs, samples);
-    return;
+    if (signalsmithPitch_.process(buffer, spectralRatio)) return;
   }
-#endif
   for (int sample = 0; sample < samples; ++sample) {
     for (int channel = 0; channel < channels_; ++channel)
       inputRing_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(inputWrite_)] = buffer.getSample(channel, sample);

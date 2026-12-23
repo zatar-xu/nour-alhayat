@@ -40,9 +40,7 @@ void MixerEngine::prepare(double sampleRate, int maximumBlockSize, int channels)
   externalDspReverb_.prepare(sampleRate_, maximumBlockSize, channels_);
   chorus_.prepare(spec);
   phaseVocoder_.prepare(sampleRate_, channels_);
-#if defined(NOUR_HAS_DAISYSP)
-  daisyLimiter_.Init();
-#endif
+  daisyLimiter_.prepare();
   truePeakOversampler_.initProcessing(static_cast<size_t>(std::max(1, maximumBlockSize)));
   truePeakOversampler_.reset();
   auxBuffer_.setSize(channels_, std::max(1, maximumBlockSize), false, true, true);
@@ -632,10 +630,7 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
       }
     }
   }
-#if defined(NOUR_HAS_DAISYSP)
-  for (int channel = 0; channel < numChannels; ++channel)
-    daisyLimiter_.ProcessBlock(buffer.getWritePointer(channel), static_cast<size_t>(buffer.getNumSamples()), 1.0f);
-#endif
+  daisyLimiter_.process(buffer);
   if (parameters_.modulationMode == 0) {
     chorus_.process(context);
   } else {

@@ -8,6 +8,7 @@
 
 #include "PhaseVocoderProcessor.h"
 #include "ExternalDspReverb.h"
+#include "ExternalDspRuntimeAdapters.h"
 
 #if defined(NOUR_HAS_DAISYSP)
 #include <Dynamics/limiter.h>
@@ -319,9 +320,7 @@ class MixerEngine final {
   float lastProcessMs_ = 0.0f;
   float maxProcessMs_ = 0.0f;
   std::uint64_t bufferUnderruns_ = 0;
-#if defined(NOUR_HAS_DAISYSP)
-  daisysp::Limiter daisyLimiter_{};
-#endif
+  DaisyLimiterAdapter daisyLimiter_{};
   std::array<float, 2> previousSamples_{};
   juce::dsp::IIR::Filter<float> loudnessHighPass_;
   juce::dsp::IIR::Filter<float> loudnessShelf_;
