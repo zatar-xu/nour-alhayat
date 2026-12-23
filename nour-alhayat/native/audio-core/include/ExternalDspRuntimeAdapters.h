@@ -4,6 +4,7 @@
 #include <vector>
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
 
 #if defined(NOUR_HAS_SIGNALSMITH)
 #include "signalsmith-stretch.h"
