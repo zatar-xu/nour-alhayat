@@ -29,7 +29,9 @@ class ExternalDspReverb final {
 #endif
   int channels_ = 2;
   int maximumBlockSize_ = 0;
-  bool ready_ = false;
+  // The flag is used only by the optional FFTConvolver implementation. Keep
+  // it present in the always-built type so the ABI stays stable on Android.
+  [[maybe_unused]] bool ready_ = false;
 };
 
 }  // namespace nour::audio
