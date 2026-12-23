@@ -3,7 +3,7 @@
 ## Runtime topology
 
 - `nour-alhayat-backend`: API and job queue.
-- `nour-audio-workers`: Railway service for RNNoise and DeepFilterNet.
+- `nour-audio-workers`: Railway service for RNNoise, DeepFilterNet, DPDFNet, MossFormer2, and ONNX.
 - `Mianosjdis/nour-demucs-worker`: private Hugging Face ZeroGPU Space for full Demucs. The Railway worker proxies Demucs requests through `gradio_client`; the app never exposes the Hugging Face token.
 - The old low-memory center-channel fallback remains available only if `DEMUCS_SPACE_URL` is unset.
 
@@ -59,3 +59,14 @@ The model URLs are downloaded on demand rather than bundled into the APK. The
 mobile execution adapter uses ONNX Runtime Mobile in the native build; Android
 can use XNNPACK/NNAPI and iOS can use XNNPACK/CoreML. The fallback plan endpoint
 is `/api/v1/audio-workers/fallback-plan`.
+
+### Model adapters
+
+- `dpdfnet` uses the official `sherpa-onnx` DPDFNet frontend and the bundled
+  `dpdfnet2_48khz_hr.onnx` model. It performs real resampling/state handling in
+  the worker and is not routed through the GTCRN STFT adapter.
+- `mossformer2` uses ClearerVoice's `MossFormer2_SE_48K` pipeline, including
+  its fbank, segmentation, phase-sensitive mask, and reconstruction steps.
+- The mobile generic ONNX adapter only runs one-input/one-output waveform
+  graphs. Mask-only or recurrent graphs fail explicitly and continue through
+  the remote fallback instead of silently corrupting audio.

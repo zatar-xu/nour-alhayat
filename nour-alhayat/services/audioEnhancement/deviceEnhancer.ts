@@ -57,7 +57,7 @@ export async function enhanceAudioWithFallback(inputUri: string, outputUri: stri
       if (item.provider === 'gtcrn' && item.location === 'device' && Platform.OS !== 'web') return await enhanceGtcrn(inputUri, outputUri);
       const deviceAdapter = createDeviceAdapter(item);
       if (deviceAdapter && Platform.OS !== 'web') return await deviceAdapter.run(inputUri, outputUri);
-      if (item.location === 'remote' && remoteFallback) return await remoteFallback(item.provider);
+      if (item.location === 'remote' && remoteFallback) return await remoteFallback(item.remoteProvider || item.provider);
       throw new Error(`${item.provider} adapter unavailable for this runtime`);
     } catch (error) { last = error; }
   }

@@ -8,13 +8,14 @@ const PROVIDERS = {
   demucs: { command: 'DEMUCS_WORKER_COMMAND', args: 'DEMUCS_WORKER_ARGS' },
   onnx: { command: 'ONNX_WORKER_COMMAND', args: 'ONNX_WORKER_ARGS' },
   dpdfnet: { command: 'DPDFNET_WORKER_COMMAND', args: 'DPDFNET_WORKER_ARGS' },
+  mossformer2: { command: 'MOSSFORMER2_WORKER_COMMAND', args: 'MOSSFORMER2_WORKER_ARGS' },
 };
 
 function run(job) {
   const startedAt = performance.now();
   const provider = PROVIDERS[job.provider];
   if (!provider) throw new Error(`unsupported audio worker: ${job.provider}`);
-  const command = process.env[provider.command] || (['rnnoise', 'deepfilternet', 'demucs', 'dpdfnet'].includes(job.provider) ? 'python3' : null);
+  const command = process.env[provider.command] || (['rnnoise', 'deepfilternet', 'demucs', 'dpdfnet', 'mossformer2'].includes(job.provider) ? 'python3' : null);
   if (!command) throw new Error(`${job.provider} worker is not configured`);
   const configuredArgs = process.env[provider.args]
     ? JSON.parse(process.env[provider.args])

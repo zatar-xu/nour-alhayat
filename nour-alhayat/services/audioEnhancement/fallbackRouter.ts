@@ -7,6 +7,7 @@ export type EnhancementPlan = {
   provider: EnhancementProvider;
   location: 'device' | 'remote';
   modelUrl?: string;
+  remoteProvider?: Exclude<EnhancementProvider, 'remote'>;
   reason: string;
 };
 
@@ -45,7 +46,8 @@ export function createEnhancementFallbackPlan(quality: EnhancementQuality = 'bal
           {provider: 'gtcrn', location: 'device', modelUrl: MODELS.gtcrn, reason: 'device memory fallback'},
           ...(tier === 'strong' ? [{provider: 'mossformer2', location: 'device', modelUrl: MODELS.mossformer2, reason: 'strong-device quality fallback'} as EnhancementPlan] : []),
         ];
-  return [...local, {provider: 'remote', location: 'remote', reason: 'last-resort Railway/ZeroGPU fallback'}];
+  const remoteProvider: Exclude<EnhancementProvider, 'remote'> = quality === 'max' ? 'mossformer2' : quality === 'fast' ? 'gtcrn' : 'dpdfnet';
+  return [...local, {provider: 'remote', location: 'remote', remoteProvider, reason: `last-resort remote ${remoteProvider} worker` }];
 }
 
 export function getEnhancementModelUrl(provider: Exclude<EnhancementProvider, 'remote'>): string {

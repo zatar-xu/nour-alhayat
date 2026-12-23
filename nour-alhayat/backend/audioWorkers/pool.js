@@ -2,7 +2,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Worker } = require('worker_threads');
 
-const PROVIDERS = new Set(['rnnoise', 'deepfilternet', 'demucs', 'onnx', 'dpdfnet']);
+const PROVIDERS = new Set(['rnnoise', 'deepfilternet', 'demucs', 'onnx', 'dpdfnet', 'mossformer2']);
 
 class AudioWorkerPool {
   constructor({ rootDir, concurrency = 1 } = {}) {

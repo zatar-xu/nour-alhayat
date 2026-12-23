@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--provider', required=True, choices=['rnnoise', 'deepfilternet', 'demucs', 'onnx', 'dpdfnet'])
+parser.add_argument('--provider', required=True, choices=['rnnoise', 'deepfilternet', 'demucs', 'onnx', 'dpdfnet', 'mossformer2'])
 parser.add_argument('--input', required=True)
 parser.add_argument('--output', required=True)
 parser.add_argument('--model', default='')
@@ -89,6 +89,15 @@ with tempfile.TemporaryDirectory(prefix=f'{args.provider}-') as temp:
         with wave.open(str(output_path), 'wb') as target:
             target.setnchannels(1); target.setsampwidth(2); target.setframerate(result.sample_rate)
             target.writeframes(np.clip(np.asarray(result.samples) * 32768.0, -32768, 32767).astype(np.int16).tobytes())
+    elif args.provider == 'mossformer2':
+        # ClearerVoice owns the official MossFormer2_SE_48K frontend,
+        # segmentation, model acquisition and reconstruction. Keeping this
+        # adapter behind the worker prevents the RN client from pretending the
+        # mask-only ONNX export is a waveform model.
+        from clearvoice import ClearVoice
+        enhancer = ClearVoice(task='speech_enhancement', model_names=['MossFormer2_SE_48K'])
+        output_wav = enhancer(input_path=str(input_path), online_write=False)
+        enhancer.write(output_wav, output_path=str(output_path))
     else:
         space_url = os.environ.get('DEMUCS_SPACE_URL', '').strip()
         if space_url:

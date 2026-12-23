@@ -17,7 +17,7 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 
-RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2" deepfilternet demucs onnxruntime sherpa-onnx numpy "git+https://github.com/Sincromisor/RNNoisePy.git@7fc5756635946f6a337c6ebaf24aaf0e8fd79772"
+RUN python3 -m pip install --break-system-packages --no-cache-dir "yt-dlp[default]" curl-cffi bgutil-ytdlp-pot-provider pytubefix "faster-whisper>=1.1,<2" deepfilternet demucs onnxruntime sherpa-onnx clearvoice numpy "git+https://github.com/Sincromisor/RNNoisePy.git@7fc5756635946f6a337c6ebaf24aaf0e8fd79772"
 RUN mkdir -p /app/audioWorkers/models && python3 - <<'PY'
 import urllib.request
 urllib.request.urlretrieve(
