@@ -329,7 +329,7 @@ app.post('/api/v1/audio-workers/smoke', async (_req, res) => {
   header.write('data', 36); header.writeUInt32LE(pcm.length, 40);
   await fs.promises.writeFile(inputPath, Buffer.concat([header, pcm]));
   const jobs = ['rnnoise', 'deepfilternet', 'demucs'].map((provider) => audioWorkers.enqueue({ provider, inputPath, outputPath: path.join(outputDir, `${provider}.wav`) }));
-  const onnxModel = path.join(__dirname, 'audioWorkers', 'models', 'audio_identity.onnx');
+  const onnxModel = path.join(__dirname, 'audioWorkers', 'models', 'gtcrn_stream.onnx');
   if (fs.existsSync(onnxModel)) jobs.push(audioWorkers.enqueue({ provider: 'onnx', inputPath, outputPath: path.join(outputDir, 'onnx.wav'), modelPath: onnxModel }));
   res.status(202).json({ inputPath, jobs, message: 'smoke jobs queued' });
 });
