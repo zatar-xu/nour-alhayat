@@ -400,6 +400,10 @@ function lyricCandidate(source, item = {}) {
   const plainLyrics = item.plainLyrics || item.plain_lyrics || item.lyrics || '';
   const lines = parseLrcText(syncedLyrics);
   const plain = String(plainLyrics || lines.map((line) => line.text).join('\n')).trim();
+  // Reject navigation/index pages that some configured Coptic sources return
+  // with HTTP 200. They are not hymn text even when the query title appears on
+  // the page.
+  if (/تسجيل\s+الدخول|ابدأ\s+خدمتك|نتيجة\s+صفحة|ابحث\s+في\s+هذا\s+القسم|المكتبة\s+العربية|subscribe|follow\s+us/i.test(plain)) return null;
   if (lines.length < 2 && plain.length < 30) return null;
   return {
     source,

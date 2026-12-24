@@ -136,6 +136,10 @@ function createCopticSourceProvider({ id, baseUrl, allowedHost, fetchImpl = fetc
     const lyricLines = (matched.length >= 3 ? lines.slice(start, start + 120) : []).filter((line) => /[\u0600-\u06ffⲀ-⳿]/u.test(line));
     if (lyricLines.length < 3) return [];
     const plainLyrics = lyricLines.join('\n');
+    // Reject navigation/search-result pages masquerading as a successful lyric
+    // response. This is deliberately strict because these pages commonly have
+    // HTTP 200 and contain the query words in their menu/sidebar.
+    if (/تسجيل\s+الدخول|ابدأ\s+خدمتك|نتيجة\s+صفحة|ابحث\s+في\s+هذا\s+القسم|المكتبة\s+العربية|subscribe|follow\s+us/i.test(plainLyrics)) return [];
     return [{ id: `${id}:${canonicalUrl(url)}`, title: query, description: 'Coptic source page', language: detectLanguage(plainLyrics), lyrics: { source: id, synced: false, wordSynced: false, plainLyrics }, synchronized: false, source: { provider: id, url, attribution: `Configured Coptic source (${allowedHost})` } }];
   }, async health() { return { ok: true, mode: 'configured-public-source', keyRequired: false, baseUrl }; } };
 }
