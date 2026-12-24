@@ -99,6 +99,9 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
     target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_CHOWDSP=1)
   endif()
   if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include/kfr/all.hpp")
+    # KFR 7.x uses C++20 concepts. Keep the project default at C++17 for JUCE,
+    # but raise the native target only when the optional KFR adapter is enabled.
+    target_compile_features(nour_audio_core PUBLIC cxx_std_20)
     target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include")
     target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_KFR=1)
   endif()
