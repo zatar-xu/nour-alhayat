@@ -4,10 +4,17 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppText } from '@/components/ui/AppText';
 import { useTheme } from '@/providers/ThemeProvider';
 import { getHymnStreamUrl } from '@/services/hymns/downloader';
+import { cacheHymnMedia, getCachedHymnMediaUrl } from '@/services/web/pwaStorage';
 
 export default function WebHymnPlayer() {
   const { theme } = useTheme(); const router = useRouter(); const params = useLocalSearchParams<{ videoId: string; title?: string }>(); const videoId = Array.isArray(params.videoId) ? params.videoId[0] : params.videoId; const title = Array.isArray(params.title) ? params.title[0] : params.title; const audio = useRef<HTMLAudioElement | null>(null); const [uri, setUri] = useState<string | null>(null); const [error, setError] = useState<string | null>(null); const [playing, setPlaying] = useState(false); const [rate, setRate] = useState(1); const [current, setCurrent] = useState(0); const [duration, setDuration] = useState(0);
-  useEffect(() => { let cancelled = false; if (!videoId) return; setError(null); void getHymnStreamUrl(videoId).then((url) => { if (!cancelled) setUri(url); }).catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'تعذر تشغيل الترنيمة'); }); return () => { cancelled = true; const previous = audio.current; previous?.pause(); audio.current = null; if ((window as Window & { __NOUR_ACTIVE_MEDIA_ELEMENT?: HTMLMediaElement }).__NOUR_ACTIVE_MEDIA_ELEMENT === previous) delete (window as Window & { __NOUR_ACTIVE_MEDIA_ELEMENT?: HTMLMediaElement }).__NOUR_ACTIVE_MEDIA_ELEMENT; }; }, [videoId]);
+  useEffect(() => { let cancelled = false; if (!videoId) return; setError(null); void (async () => {
+    const cached = await getCachedHymnMediaUrl(videoId, 'audio');
+    if (cached && !cancelled) { setUri(cached); return; }
+    const url = await getHymnStreamUrl(videoId);
+    if (!cancelled) setUri(url);
+    void cacheHymnMedia(videoId, 'audio', url);
+  })().catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'تعذر تشغيل الترنيمة'); }); return () => { cancelled = true; const previous = audio.current; previous?.pause(); audio.current = null; if ((window as Window & { __NOUR_ACTIVE_MEDIA_ELEMENT?: HTMLMediaElement }).__NOUR_ACTIVE_MEDIA_ELEMENT === previous) delete (window as Window & { __NOUR_ACTIVE_MEDIA_ELEMENT?: HTMLMediaElement }).__NOUR_ACTIVE_MEDIA_ELEMENT; }; }, [videoId]);
   useEffect(() => { if (!uri) return; const element = new Audio(uri); element.preload = 'auto'; audio.current = element; (window as Window & { __NOUR_ACTIVE_MEDIA_ELEMENT?: HTMLMediaElement }).__NOUR_ACTIVE_MEDIA_ELEMENT = element; const time = () => { setCurrent(element.currentTime); setDuration(Number.isFinite(element.duration) ? element.duration : 0); }; const play = () => setPlaying(true); const pause = () => setPlaying(false); element.addEventListener('timeupdate', time); element.addEventListener('loadedmetadata', time); element.addEventListener('play', play); element.addEventListener('pause', pause); void element.play().catch(() => undefined); return () => { element.pause(); element.src = ''; element.removeEventListener('timeupdate', time); element.removeEventListener('loadedmetadata', time); element.removeEventListener('play', play); element.removeEventListener('pause', pause); }; }, [uri]);
   const seek = (amount: number) => { if (audio.current) audio.current.currentTime = Math.max(0, Math.min(audio.current.duration || Number.MAX_SAFE_INTEGER, amount)); };
   const toggle = () => { if (!audio.current) return; if (audio.current.paused) void audio.current.play(); else audio.current.pause(); };
