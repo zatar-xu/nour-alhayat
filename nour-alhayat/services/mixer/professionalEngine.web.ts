@@ -30,7 +30,7 @@ const safeNumber = (value: unknown, fallback: number) => typeof value === 'numbe
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const root = window as Window & { webkitAudioContext?: typeof AudioContext };
+  const root = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
   const Ctor = root.AudioContext ?? root.webkitAudioContext;
   if (!Ctor) return null;
   try { return new Ctor(); } catch { return null; }
@@ -121,8 +121,9 @@ export class ProfessionalMixerSession {
     this.graph.delayFeedback.gain.setTargetAtTime(clamp(state.echo, 0, 0.8), this.graph.context.currentTime, 0.02);
     this.graph.delayWet.gain.setTargetAtTime(clamp(state.echo * (0.35 + fx.reverb * 0.65), 0, 1), this.graph.context.currentTime, 0.02);
     const broad = [state.bass, state.mid, state.treble];
-    [this.graph.filters[5], this.graph.filters[13], this.graph.filters[23]].forEach((filter, index) => filter.gain.setTargetAtTime(clamp(broad[index] ?? 0, -18, 18), this.graph.context.currentTime, 0.02));
-    fx.eq.forEach((gain, index) => { if (this.graph?.filters[index]) this.graph.filters[index].gain.setTargetAtTime(clamp(gain, -18, 18), this.graph.context.currentTime, 0.02); });
+    const graph = this.graph;
+    [graph.filters[5], graph.filters[13], graph.filters[23]].forEach((filter, index) => filter.gain.setTargetAtTime(clamp(broad[index] ?? 0, -18, 18), graph.context.currentTime, 0.02));
+    fx.eq.forEach((gain, index) => { if (graph.filters[index]) graph.filters[index].gain.setTargetAtTime(clamp(gain, -18, 18), graph.context.currentTime, 0.02); });
     if (this.graph.context.state === 'suspended') void this.graph.context.resume();
   }
 
