@@ -622,6 +622,10 @@ const CAPTION_TIMEOUT_MS = Number(process.env.LYRICS_CAPTION_TIMEOUT_MS || 20_00
 const WHISPER_TIMEOUT_MS = Number(process.env.LYRICS_WHISPER_TIMEOUT_MS || 120_000);
 const NEGATIVE_LYRICS_TTL_MS = 15_000;
 const sharedLyricsRequest = createSharedLyricsRequest({ negativeTtlMs: NEGATIVE_LYRICS_TTL_MS }).request;
+// Keep the canonical YouTube title/artist discovered by the caption resolver.
+// Search results often pass a shortened title, while catalog providers need the
+// exact video metadata to find the source lyrics.
+const lyricVideoMetadata = new Map();
 
 async function fetchTimed(url, init, timeoutMs) {
   const controller = new AbortController();
@@ -641,6 +645,9 @@ async function resolveCaptionLyrics(videoId, title = '') {
       getYoutubeCaptionTrack(videoId),
       new Promise((_, reject) => setTimeout(() => reject(new Error('caption track timeout')), CAPTION_TIMEOUT_MS)),
     ]);
+    if (youtubeSource?.title || youtubeSource?.artist) {
+      lyricVideoMetadata.set(videoId, { title: youtubeSource.title || title, artist: youtubeSource.artist || '' });
+    }
     if (youtubeSource?.url) {
       const captionResponse = await fetchTimed(youtubeSource.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
       if (captionResponse.ok) {
@@ -680,7 +687,10 @@ app.get('/api/lyrics', async (req, res) => {
   try {
     const result = await sharedLyricsRequest('captions', videoId, async () => {
       const captions = await resolveCaptionLyrics(videoId, title);
-      return captions || await resolveCatalogLyrics(title, artist);
+      const metadata = lyricVideoMetadata.get(videoId);
+      const catalogTitle = metadata?.title || title;
+      const catalogArtist = metadata?.artist || artist;
+      return captions || await resolveCatalogLyrics(catalogTitle, catalogArtist);
     });
     if (!result) return res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
     void writePersistent('captions-v2', videoId, result);

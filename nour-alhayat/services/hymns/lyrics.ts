@@ -72,7 +72,7 @@ async function fetchLyricsOvh(title: string, artist: string): Promise<HymnLyrics
 async function fetchYoutubeCaptions(videoId: string, title: string, artist: string): Promise<HymnLyrics | null> {
   if (!BACKEND) return null;
   const query = `videoId=${encodeURIComponent(videoId)}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`;
-  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics?${query}`, undefined, 6500).catch(() => null);
+  const response = await fetchWithTimeout(`${BACKEND}/api/lyrics?${query}`, undefined, 35_000).catch(() => null);
   if (!response?.ok) return null;
   const body = await response.json() as unknown;
   return isUsableLyrics(body) ? { ...body, source: 'youtube', synced: true } : null;
