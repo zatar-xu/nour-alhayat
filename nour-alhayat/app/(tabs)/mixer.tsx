@@ -30,6 +30,41 @@ const SCENES_KEY = '@nour/music-mixer-scenes';
 
 type SliderProps = { value: number; onChange: (value: number) => void; width?: number };
 type DeckId = 'A' | 'B';
+type MixerScene = {
+  volume: number;
+  speed: number;
+  liveMixer: MixerState;
+  fx: HymnEffectsState;
+  eq31: number[];
+  noiseGate: typeof defaultNoiseGate;
+  expander: typeof defaultExpander;
+  dynamicEq: typeof defaultDynamicEq;
+  multibandCompressor: typeof defaultMultibandCompressor;
+  deEsser: typeof defaultDeEsser;
+  transientShaper: typeof defaultTransientShaper;
+  restoration: typeof defaultRestoration;
+  humRemoval: typeof defaultHumRemoval;
+  voiceProcessing: typeof defaultVoiceProcessing;
+  sidechain: typeof defaultSidechain;
+  advancedProcessing: typeof defaultAdvancedProcessing;
+  mastering: typeof defaultMastering;
+  auxSend: number;
+  auxReturn: number;
+  stereoWidth: number;
+  studioReverbMode: number;
+};
+const defaultNoiseGate = { enabled: false, thresholdDb: -50, attackMs: 5, holdMs: 40, releaseMs: 120, rangeDb: -60 };
+const defaultExpander = { enabled: false, thresholdDb: -45, ratio: 2, attackMs: 5, releaseMs: 120, rangeDb: -24 };
+const defaultDynamicEq = { enabled: false, frequencyHz: 3000, q: 1, thresholdDb: -24, maxReductionDb: 12, attackMs: 5, releaseMs: 120 };
+const defaultMultibandCompressor = { enabled: false, lowCrossoverHz: 160, highCrossoverHz: 4000, thresholdDb: [-18, -18, -18] as [number, number, number], ratio: [2, 2, 2] as [number, number, number], attackMs: 10, releaseMs: 120, makeupGainDb: 0 };
+const defaultDeEsser = { enabled: false, frequencyHz: 6500, q: 2, thresholdDb: -24, reductionDb: 12, attackMs: 1, releaseMs: 80 };
+const defaultTransientShaper = { enabled: false, attack: 0.35, sustain: 0, attackMs: 1, releaseMs: 80 };
+const defaultRestoration = { noiseReduction: false, deClick: false, deClip: false, noiseThresholdDb: -48, reductionDb: 18, clickThreshold: 0.92, clipCeiling: 0.98 };
+const defaultHumRemoval = { enabled: false, frequencyHz: 50, q: 8 };
+const defaultVoiceProcessing = { enabled: false, formantShiftSemitones: 0, presence: 0, deReverb: false, deReverbAmount: 0.35 };
+const defaultSidechain = { enabled: false, thresholdDb: -24, ratio: 4, attackMs: 5, releaseMs: 120, rangeDb: -24 };
+const defaultAdvancedProcessing = { agcEnabled: false, agcTargetDb: -18, agcMaxGainDb: 12, agcAttackMs: 20, agcReleaseMs: 250, upwardEnabled: false, upwardThresholdDb: -36, upwardRatio: 2, upwardMaxGainDb: 12, saturationEnabled: false, saturationMode: 1, saturationDrive: 1.5, saturationMix: 0.25 };
+const defaultMastering = { ceilingDb: -1, releaseMs: 100, bypass: false };
 const EQ_FREQUENCIES = Array.from({ length: 31 }, (_, index) => Math.round(20 * Math.pow(1000, index / 30)));
 
 function EqCurve({ values, onChange }: { values: number[]; onChange: (index: number, gain: number) => void }) {
@@ -105,18 +140,18 @@ export default function MixerScreen() {
   const [realtimeNative, setRealtimeNative] = useState(false);
   const [presetCount, setPresetCount] = useState(0);
   const [automationOn, setAutomationOn] = useState(false);
-  const [noiseGate, setNoiseGate] = useState({ enabled: false, thresholdDb: -50, attackMs: 5, holdMs: 40, releaseMs: 120, rangeDb: -60 });
-  const [expander, setExpander] = useState({ enabled: false, thresholdDb: -45, ratio: 2, attackMs: 5, releaseMs: 120, rangeDb: -24 });
-  const [dynamicEq, setDynamicEq] = useState({ enabled: false, frequencyHz: 3000, q: 1, thresholdDb: -24, maxReductionDb: 12, attackMs: 5, releaseMs: 120 });
-  const [multibandCompressor, setMultibandCompressor] = useState({ enabled: false, lowCrossoverHz: 160, highCrossoverHz: 4000, thresholdDb: [-18, -18, -18] as [number, number, number], ratio: [2, 2, 2] as [number, number, number], attackMs: 10, releaseMs: 120, makeupGainDb: 0 });
-  const [deEsser, setDeEsser] = useState({ enabled: false, frequencyHz: 6500, q: 2, thresholdDb: -24, reductionDb: 12, attackMs: 1, releaseMs: 80 });
-  const [transientShaper, setTransientShaper] = useState({ enabled: false, attack: 0.35, sustain: 0, attackMs: 1, releaseMs: 80 });
-  const [restoration, setRestoration] = useState({ noiseReduction: false, deClick: false, deClip: false, noiseThresholdDb: -48, reductionDb: 18, clickThreshold: 0.92, clipCeiling: 0.98 });
-  const [humRemoval, setHumRemoval] = useState({ enabled: false, frequencyHz: 50, q: 8 });
-  const [voiceProcessing, setVoiceProcessing] = useState({ enabled: false, formantShiftSemitones: 0, presence: 0, deReverb: false, deReverbAmount: 0.35 });
-  const [sidechain, setSidechain] = useState({ enabled: false, thresholdDb: -24, ratio: 4, attackMs: 5, releaseMs: 120, rangeDb: -24 });
-  const [mastering, setMastering] = useState({ ceilingDb: -1, releaseMs: 100, bypass: false });
-  const [advancedProcessing, setAdvancedProcessing] = useState({ agcEnabled: false, agcTargetDb: -18, agcMaxGainDb: 12, agcAttackMs: 20, agcReleaseMs: 250, upwardEnabled: false, upwardThresholdDb: -36, upwardRatio: 2, upwardMaxGainDb: 12, saturationEnabled: false, saturationMode: 1, saturationDrive: 1.5, saturationMix: 0.25 });
+  const [noiseGate, setNoiseGate] = useState(defaultNoiseGate);
+  const [expander, setExpander] = useState(defaultExpander);
+  const [dynamicEq, setDynamicEq] = useState(defaultDynamicEq);
+  const [multibandCompressor, setMultibandCompressor] = useState(defaultMultibandCompressor);
+  const [deEsser, setDeEsser] = useState(defaultDeEsser);
+  const [transientShaper, setTransientShaper] = useState(defaultTransientShaper);
+  const [restoration, setRestoration] = useState(defaultRestoration);
+  const [humRemoval, setHumRemoval] = useState(defaultHumRemoval);
+  const [voiceProcessing, setVoiceProcessing] = useState(defaultVoiceProcessing);
+  const [sidechain, setSidechain] = useState(defaultSidechain);
+  const [mastering, setMastering] = useState(defaultMastering);
+  const [advancedProcessing, setAdvancedProcessing] = useState(defaultAdvancedProcessing);
   const [workspace, setWorkspace] = useState<MixerWorkspace>('console');
   const [proPresetId, setProPresetId] = useState('vocal');
   const [studioReverbMode, setStudioReverbMode] = useState(0);
@@ -147,7 +182,7 @@ export default function MixerScreen() {
   };
   const [automationLane, setAutomationLane] = useState<AutomationLane>({ parameter: 'master', enabled: true, points: [{ timeMs: 0, value: 0.7 }, { timeMs: 5000, value: 1 }, { timeMs: 10000, value: 0.7 }] });
   const [exportProgress, setExportProgress] = useState(0);
-  const [scenes, setScenes] = useState<Record<string, { volume: number; speed: number }>>({});
+  const [scenes, setScenes] = useState<Record<string, MixerScene>>({});
   const [liveMixer, setLiveMixer] = useState<MixerState>(getDefaultMixerState());
   const [liveMeter, setLiveMeter] = useState<MixerMeter>(getMixerMeter());
   const [spectrum, setSpectrum] = useState<number[]>([]);
@@ -171,7 +206,7 @@ export default function MixerScreen() {
       const nextSpeed = savedSpeed ? Math.max(0.5, Math.min(2, Number(savedSpeed))) : 1;
       if (Number.isFinite(nextVolume)) { setVolume(nextVolume); try { TrackPlayer.setVolume(nextVolume); } catch {} }
       if (Number.isFinite(nextSpeed)) { setSpeed(nextSpeed); try { TrackPlayer.setPlaybackSpeed(nextSpeed); } catch {} }
-      if (savedScenes) { try { setScenes(JSON.parse(savedScenes) as Record<string, { volume: number; speed: number }>); } catch {} }
+      if (savedScenes) { try { setScenes(JSON.parse(savedScenes) as Record<string, MixerScene>); } catch {} }
     });
     // One canonical library record now represents the paired audio/video
     // cache. Accept both old audio records and the new video records.
@@ -225,7 +260,9 @@ export default function MixerScreen() {
     professionalSession.current?.setHumRemoval(humRemoval.enabled, humRemoval.frequencyHz, humRemoval.q);
     professionalSession.current?.setVoiceProcessing(voiceProcessing);
     professionalSession.current?.setSidechain(sidechain);
-    professionalSession.current?.setRoutingGraph('input,subgroup,1,1;subgroup,master,1,0;fx,master,1,0');
+    const fxGain = Math.max(0, Math.min(4, auxReturn * 2));
+    const sendGain = Math.max(0, Math.min(4, auxSend * 2));
+    professionalSession.current?.setRoutingGraph(`input,subgroup,1,1;subgroup,master,1,0;input,fx,${sendGain},1;fx,master,${fxGain},0`);
     professionalSession.current?.setAdvancedProcessing(advancedProcessing);
     professionalSession.current?.setMastering(mastering.ceilingDb, mastering.releaseMs, mastering.bypass);
     eq31.forEach((gain, index) => professionalSession.current?.setEqBandAdvanced(index, EQ_FREQUENCIES[index], gain, 0.707, gain !== 0, 0));
@@ -263,8 +300,8 @@ export default function MixerScreen() {
   const togglePlay = () => { try { if (playing) TrackPlayer.pause(); else TrackPlayer.play(); setPlaying(!playing); } catch { /* no active player */ } };
   const seek = (seconds: number) => { try { TrackPlayer.seekBy(seconds); } catch { /* no active player */ } };
   const toggleRepeat = () => { const next = !repeat; setRepeat(next); try { TrackPlayer.setRepeatMode(next ? RepeatMode.One : RepeatMode.Off); } catch { /* no active player */ } };
-  const saveScene = async (name: string) => { const next = { ...scenes, [name]: { volume, speed } }; setScenes(next); await AsyncStorage.setItem(SCENES_KEY, JSON.stringify(next)); };
-  const recallScene = (name: string) => { const scene = scenes[name]; if (!scene) return; updateVolume(scene.volume); setSpeed(scene.speed); void AsyncStorage.setItem(SPEED_KEY, String(scene.speed)); try { TrackPlayer.setPlaybackSpeed(scene.speed); } catch {} };
+  const saveScene = async (name: string) => { const next = { ...scenes, [name]: { volume, speed, liveMixer, fx, eq31: [...eq31], noiseGate, expander, dynamicEq, multibandCompressor, deEsser, transientShaper, restoration, humRemoval, voiceProcessing, sidechain, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth, studioReverbMode } }; setScenes(next); await AsyncStorage.setItem(SCENES_KEY, JSON.stringify(next)); };
+  const recallScene = (name: string) => { const scene = scenes[name]; if (!scene) return; updateVolume(scene.volume); setSpeed(scene.speed); setLiveMixer(applyMixerState(scene.liveMixer)); setFx({ ...scene.fx, eq: [...scene.fx.eq] as HymnEffectsState['eq'] }); setEq31([...scene.eq31]); setNoiseGate(scene.noiseGate); setExpander(scene.expander); setDynamicEq(scene.dynamicEq); setMultibandCompressor(scene.multibandCompressor); setDeEsser(scene.deEsser); setTransientShaper(scene.transientShaper); setRestoration(scene.restoration); setHumRemoval(scene.humRemoval); setVoiceProcessing(scene.voiceProcessing); setSidechain(scene.sidechain); setAdvancedProcessing(scene.advancedProcessing); setMastering(scene.mastering); setAuxSend(scene.auxSend); setAuxReturn(scene.auxReturn); setStereoWidth(scene.stereoWidth); setStudioReverbMode(scene.studioReverbMode); void AsyncStorage.setItem(SPEED_KEY, String(scene.speed)); try { TrackPlayer.setPlaybackSpeed(scene.speed); } catch {} };
   // Alert supports only a few buttons on Android. The previous implementation
   // passed up to eight hymn titles as Alert buttons, so most choices were
   // silently unavailable and no Deck state was ever committed.
