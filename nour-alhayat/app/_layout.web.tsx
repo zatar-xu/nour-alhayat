@@ -8,6 +8,7 @@ import { ThemeProvider } from '@/providers/ThemeProvider';
 import WebHome from './index.web';
 import BibleHome from './(tabs)/bible/index';
 import BibleBook from './(tabs)/bible/[bookId]';
+import BibleChapter from './(tabs)/bible/[bookId]/[chapter]';
 import AgpeyaHome from './(tabs)/agpeya/index';
 import AgpeyaHour from './(tabs)/agpeya/[hour]';
 import HymnsHome from './(tabs)/hymns/index';
@@ -23,6 +24,7 @@ export default function WebRootLayout() {
   const isRoot = segments.length === 0;
   const routeComponent = isRoot ? <WebHome />
     : segments[0] === 'bible' && segments.length === 1 ? <BibleHome />
+    : segments[0] === 'bible' && segments.length >= 3 ? <BibleChapter />
     : segments[0] === 'bible' ? <BibleBook />
     : segments[0] === 'agpeya' && segments.length === 1 ? <AgpeyaHome />
     : segments[0] === 'agpeya' ? <AgpeyaHour />
