@@ -155,6 +155,7 @@ void MixerEngine::reset() noexcept {
 }
 
 void MixerEngine::setParameters(const MixerParameters& incoming) {
+  std::lock_guard<std::mutex> lock(parameterMutex_);
   parameters_ = incoming;
   parameters_.inputGainDb = clampFinite(parameters_.inputGainDb, -60.0f, 24.0f, 0.0f);
   parameters_.outputGainDb = clampFinite(parameters_.outputGainDb, -60.0f, 24.0f, 0.0f);
@@ -343,6 +344,7 @@ void MixerEngine::updateFilters() {
 }
 
 void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
+  std::lock_guard<std::mutex> lock(parameterMutex_);
   if (parameters_.bypass || buffer.getNumSamples() == 0) return;
   const auto processStart = juce::Time::getHighResolutionTicks();
   const auto numChannels = std::min(buffer.getNumChannels(), channels_);

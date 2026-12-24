@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <mutex>
 #include <vector>
 
 #include <juce_dsp/juce_dsp.h>
@@ -224,7 +225,10 @@ class MixerEngine final {
   void prepare(double sampleRate, int maximumBlockSize, int channels);
   void reset() noexcept;
   void setParameters(const MixerParameters& parameters);
-  [[nodiscard]] MixerParameters parameters() const noexcept { return parameters_; }
+  [[nodiscard]] MixerParameters parameters() const noexcept {
+    std::lock_guard<std::mutex> lock(parameterMutex_);
+    return parameters_;
+  }
   [[nodiscard]] float lastPeak() const noexcept { return lastPeak_; }
   [[nodiscard]] float lastRms() const noexcept { return lastRms_; }
   [[nodiscard]] const std::vector<float>& spectrum() const noexcept { return spectrum_; }
@@ -333,6 +337,10 @@ class MixerEngine final {
   int spectrogramFrame_ = 0;
   std::array<float, 256> waveform_{};
   std::array<std::array<float, 2>, 128> vectorscope_{};
+  // UI/TurboModule parameter writes and the realtime callback can run on
+  // different threads. Protect the complete DSP graph update so a slider
+  // cannot mutate JUCE filters while process() is traversing them.
+  mutable std::mutex parameterMutex_;
 };
 
 }  // namespace nour::audio
