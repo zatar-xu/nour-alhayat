@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
-import { ActivityIndicator, Alert, Modal, PanResponder, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { runOnJS } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import TrackPlayer, { RepeatMode } from '@nour/rntp-player';
@@ -78,8 +80,8 @@ function EqCurve({ values, onChange }: { values: number[]; onChange: (index: num
     const gain = Math.max(-24, Math.min(24, 24 - (y / height) * 48));
     onChange(index, gain);
   };
-  const responder = PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderGrant: (event) => updateFromPoint(event.nativeEvent.locationX, event.nativeEvent.locationY), onPanResponderMove: (event) => updateFromPoint(event.nativeEvent.locationX, event.nativeEvent.locationY) });
-  return <View style={{ gap: 8 }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="caption" color="secondary">31-BAND PARAMETRIC EQ • DRAG POINTS</AppText><View style={{ flexDirection: 'row-reverse', gap: 6 }}><Pressable accessibilityRole="button" accessibilityLabel="تكبير منحنى EQ" onPress={() => setZoom((value) => Math.min(2, value + 0.25))}><AppText variant="caption">＋</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel="تصغير منحنى EQ" onPress={() => setZoom((value) => Math.max(1, value - 0.25))}><AppText variant="caption">－</AppText></Pressable></View></View><ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ paddingBottom: 4 }}><View {...responder.panHandlers} style={{ width, height, backgroundColor: '#0B0E13', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#334155' }}>{[-24, -12, 0, 12, 24].map((db) => <View key={db} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: `${((24 - db) / 48) * 100}%`, borderTopWidth: db === 0 ? 2 : 1, borderColor: db === 0 ? '#64748B' : '#1E293B' }} />)}{values.map((gain, index) => <View key={index} pointerEvents="none" style={{ position: 'absolute', left: `${(index / 30) * 100}%`, top: `${((24 - gain) / 48) * 100}%`, width: 8, height: 8, marginLeft: -4, marginTop: -4, borderRadius: 5, backgroundColor: gain === 0 ? '#38BDF8' : '#FBBF24', borderWidth: 1, borderColor: theme.colors.surface }} />)}</View></ScrollView></View>;
+  const gesture = Gesture.Pan().onBegin((event) => { runOnJS(updateFromPoint)(event.x, event.y); }).onUpdate((event) => { runOnJS(updateFromPoint)(event.x, event.y); });
+  return <View style={{ gap: 8 }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="caption" color="secondary">31-BAND PARAMETRIC EQ • DRAG POINTS</AppText><View style={{ flexDirection: 'row-reverse', gap: 6 }}><Pressable accessibilityRole="button" accessibilityLabel="تكبير منحنى EQ" onPress={() => setZoom((value) => Math.min(2, value + 0.25))}><AppText variant="caption">＋</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel="تصغير منحنى EQ" onPress={() => setZoom((value) => Math.max(1, value - 0.25))}><AppText variant="caption">－</AppText></Pressable></View></View><ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ paddingBottom: 4 }}><GestureDetector gesture={gesture}><View style={{ width, height, backgroundColor: '#0B0E13', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#334155' }}>{[-24, -12, 0, 12, 24].map((db) => <View key={db} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: `${((24 - db) / 48) * 100}%`, borderTopWidth: db === 0 ? 2 : 1, borderColor: db === 0 ? '#64748B' : '#1E293B' }} />)}{values.map((gain, index) => <View key={index} pointerEvents="none" style={{ position: 'absolute', left: `${(index / 30) * 100}%`, top: `${((24 - gain) / 48) * 100}%`, width: 8, height: 8, marginLeft: -4, marginTop: -4, borderRadius: 5, backgroundColor: gain === 0 ? '#38BDF8' : '#FBBF24', borderWidth: 1, borderColor: theme.colors.surface }} />)}</View></GestureDetector></ScrollView></View>;
 }
 type MixerWorkspace = 'studio' | 'console' | 'effects' | 'mastering' | 'analyzer' | 'routing' | 'transport';
 
@@ -104,10 +106,11 @@ function WorkspaceTabs({ active, onSelect }: { active: MixerWorkspace; onSelect:
 
 function Slider({ value, onChange, width = 220, label = 'مستوى التحكم' }: SliderProps & { label?: string }) {
   const { theme } = useTheme();
-  return <Pressable accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100), text: `${Math.round(value * 100)}%` }} hitSlop={8} onPress={(event) => onChange(clamp(event.nativeEvent.locationX / width))} style={{ minHeight: 44, height: 44, width, justifyContent: 'center', backgroundColor: theme.colors.surfaceElevated, borderRadius: 12, overflow: 'hidden' }}>
+  const gesture = Gesture.Pan().onBegin((event) => { runOnJS(onChange)(clamp(event.x / width)); }).onUpdate((event) => { runOnJS(onChange)(clamp(event.x / width)); });
+  return <GestureDetector gesture={gesture}><Pressable accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100), text: `${Math.round(value * 100)}%` }} hitSlop={8} onPress={(event) => onChange(clamp(event.nativeEvent.locationX / width))} style={{ minHeight: 44, height: 44, width, justifyContent: 'center', backgroundColor: theme.colors.surfaceElevated, borderRadius: 12, overflow: 'hidden' }}>
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${value * 100}%`, backgroundColor: theme.colors.primary }} />
     <View pointerEvents="none" style={{ alignSelf: 'flex-end', width: 16, height: 32, borderRadius: 8, backgroundColor: '#FFF', margin: 6 }} />
-  </Pressable>;
+  </Pressable></GestureDetector>;
 }
 
 function ActionButton({ icon, label, onPress, active = false }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; active?: boolean }) {
@@ -359,18 +362,13 @@ export default function MixerScreen() {
 ;
   const rotaryKnob = (label: string, value: number, color: string, onChange: (value: number) => void) => {
     const initial = { current: value };
-    const pan = PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => { initial.current = value; },
-      onPanResponderMove: (_event, gesture) => onChange(clamp(initial.current - gesture.dy / 140)),
-    });
-    return <View {...pan.panHandlers} accessibilityRole="adjustable" accessibilityLabel={label} style={{ alignItems: 'center', width: 42 }}>
+    const gesture = Gesture.Pan().onBegin(() => { initial.current = value; }).onUpdate((event) => { runOnJS(onChange)(clamp(initial.current - event.translationY / 140)); });
+    return <GestureDetector gesture={gesture}><View accessibilityRole="adjustable" accessibilityLabel={label} style={{ alignItems: 'center', width: 42 }}>
       <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 4, borderColor: '#3A414B', borderTopColor: color, borderRightColor: color, transform: [{ rotate: `${-135 + value * 270}deg` }] }}>
         <View style={{ position: 'absolute', top: 2, left: 13, width: 2, height: 10, backgroundColor: color }} />
       </View>
       <AppText variant="caption" style={{ fontSize: 8, color: '#A9AFB8' }}>{label}</AppText>
-    </View>;
+    </View></GestureDetector>;
   };
 
   const channelStrip = (index: number, color: string) => {
