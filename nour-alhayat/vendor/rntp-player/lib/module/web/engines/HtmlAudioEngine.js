@@ -173,6 +173,7 @@ export class HtmlAudioEngine {
       });
     });
     this.element = el;
+    if (typeof window !== 'undefined') window.__NOUR_ACTIVE_MEDIA_ELEMENT = el;
     return el;
   }
   seekElementToLiveEdge(el) {

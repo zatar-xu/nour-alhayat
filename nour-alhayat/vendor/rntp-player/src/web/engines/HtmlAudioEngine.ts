@@ -196,6 +196,7 @@ export class HtmlAudioEngine implements AudioEngine {
       });
     });
     this.element = el;
+    if (typeof window !== 'undefined') (window as Window & { __NOUR_ACTIVE_MEDIA_ELEMENT?: HTMLMediaElement }).__NOUR_ACTIVE_MEDIA_ELEMENT = el;
     return el;
   }
 
