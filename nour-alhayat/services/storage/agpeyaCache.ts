@@ -1,7 +1,9 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AgpeyaHourContent, AgpeyaHourId } from '@/types/agpeya';
 
 const AGPEYA_DIR = `${FileSystem.documentDirectory ?? ''}agpeya-ar-v2/`;
+const WEB_KEY = '@nour/web/agpeya:';
 
 async function ensureDir(): Promise<void> {
   if (!FileSystem.documentDirectory) throw new Error('مساحة تخزين التطبيق غير متاحة');
@@ -10,11 +12,15 @@ async function ensureDir(): Promise<void> {
 }
 
 export async function saveHour(hourId: AgpeyaHourId, data: AgpeyaHourContent): Promise<void> {
+  if (process.env.EXPO_OS === 'web') { await AsyncStorage.setItem(`${WEB_KEY}${hourId}`, JSON.stringify(data)); return; }
   await ensureDir();
   await FileSystem.writeAsStringAsync(`${AGPEYA_DIR}${hourId}.json`, JSON.stringify(data), { encoding: FileSystem.EncodingType.UTF8 });
 }
 
 export async function loadHour(hourId: AgpeyaHourId): Promise<AgpeyaHourContent | null> {
+  if (process.env.EXPO_OS === 'web') {
+    try { const value = JSON.parse(await AsyncStorage.getItem(`${WEB_KEY}${hourId}`) ?? 'null'); return isValidHourContent(value, hourId) ? value : null; } catch { return null; }
+  }
   if (!FileSystem.documentDirectory) return null;
   const path = `${AGPEYA_DIR}${hourId}.json`;
   const info = await FileSystem.getInfoAsync(path);

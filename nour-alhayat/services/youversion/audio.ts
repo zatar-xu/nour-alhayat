@@ -75,6 +75,7 @@ export async function getLocalAudioPath(bookId: string, chapter: number): Promis
 }
 
 export async function isAudioCached(bookId: string, chapter: number): Promise<boolean> {
+  if (process.env.EXPO_OS === 'web') return false;
   const path = await getLocalAudioPath(bookId, chapter);
   const info = await FileSystem.getInfoAsync(path);
   return info.exists && (info.size ?? 0) > 1024;
@@ -97,6 +98,7 @@ export async function downloadAudio(
   chapter: number,
   onProgress?: (progress: number) => void,
 ): Promise<string> {
+  if (process.env.EXPO_OS === 'web') return getOnlineAudioUrl(bookId, chapter);
   const dir = `${AUDIO_DIR}${bookId}/`;
   await ensureDir(dir);
   const localUri = await getLocalAudioPath(bookId, chapter);

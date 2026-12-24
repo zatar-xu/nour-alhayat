@@ -1,10 +1,13 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DownloadedHymn } from '@/types/hymn';
 
 const LIBRARY_FILE = `${FileSystem.documentDirectory}hymns-library.json`;
+const WEB_KEY = '@nour/web/hymns-library';
 
 export async function getLibrary(): Promise<DownloadedHymn[]> {
   try {
+    if (process.env.EXPO_OS === 'web') return JSON.parse(await AsyncStorage.getItem(WEB_KEY) ?? '[]') as DownloadedHymn[];
     const info = await FileSystem.getInfoAsync(LIBRARY_FILE);
     if (!info.exists) return [];
     const parsed: unknown = JSON.parse(await FileSystem.readAsStringAsync(LIBRARY_FILE));
@@ -13,6 +16,7 @@ export async function getLibrary(): Promise<DownloadedHymn[]> {
 }
 
 async function saveLibrary(items: DownloadedHymn[]): Promise<void> {
+  if (process.env.EXPO_OS === 'web') { await AsyncStorage.setItem(WEB_KEY, JSON.stringify(items)); return; }
   await FileSystem.writeAsStringAsync(LIBRARY_FILE, JSON.stringify(items), { encoding: FileSystem.EncodingType.UTF8 });
 }
 
@@ -29,7 +33,7 @@ export async function addToLibrary(item: DownloadedHymn): Promise<void> {
 export async function removeFromLibrary(videoId: string, type: 'video' | 'audio'): Promise<void> {
   const library = await getLibrary();
   const items = library.filter((entry) => entry.videoId === videoId);
-  await Promise.all(items.map((item) => FileSystem.deleteAsync(item.localUri, { idempotent: true })));
+  if (process.env.EXPO_OS !== 'web') await Promise.all(items.map((item) => FileSystem.deleteAsync(item.localUri, { idempotent: true })));
   // Remove both representations together. They belong to one offline hymn.
   await saveLibrary(library.filter((entry) => entry.videoId !== videoId));
 }

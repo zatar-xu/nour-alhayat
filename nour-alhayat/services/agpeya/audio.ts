@@ -15,6 +15,7 @@ export async function getLocalAgpeyaAudioPath(hourId: AgpeyaHourId): Promise<str
 }
 
 export async function isAgpeyaAudioCached(hourId: AgpeyaHourId): Promise<boolean> {
+  if (process.env.EXPO_OS === 'web') return false;
   // Local audio caching is native-only; web playback uses the remote source.
   try {
     const info = await FileSystem.getInfoAsync(await getLocalAgpeyaAudioPath(hourId));
@@ -25,6 +26,7 @@ export async function isAgpeyaAudioCached(hourId: AgpeyaHourId): Promise<boolean
 }
 
 export async function downloadAgpeyaAudio(hourId: AgpeyaHourId, onProgress?: (progress: number) => void): Promise<string> {
+  if (process.env.EXPO_OS === 'web') { onProgress?.(1); return getAgpeyaAudioUrl(hourId); }
   await ensureDir();
   const localUri = await getLocalAgpeyaAudioPath(hourId);
   const partialUri = `${localUri}.part`;
