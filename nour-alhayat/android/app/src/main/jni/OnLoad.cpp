@@ -134,6 +134,13 @@ Java_com_personal_nouralhayat_audio_NourPcmBridge_processPcm16(
   return nour::audio::pcm_bridge::processPcm16(data, bytes, channels, sampleRate) ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_personal_nouralhayat_audio_NourPcmBridge_processPcmFloat(
+    JNIEnv* env, jclass, jobject buffer, jint bytes, jint channels, jint sampleRate) {
+  auto* data = buffer == nullptr ? nullptr : env->GetDirectBufferAddress(buffer);
+  return nour::audio::pcm_bridge::processPcmFloat(data, bytes, channels, sampleRate) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
   juce::androidJNIJavaVM = vm;
   return facebook::jni::initialize(vm, [] {

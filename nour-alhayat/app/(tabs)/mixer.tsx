@@ -171,7 +171,17 @@ export default function MixerScreen() {
       if (Number.isFinite(nextSpeed)) { setSpeed(nextSpeed); try { TrackPlayer.setPlaybackSpeed(nextSpeed); } catch {} }
       if (savedScenes) { try { setScenes(JSON.parse(savedScenes) as Record<string, { volume: number; speed: number }>); } catch {} }
     });
-    void getLibrary().then((items) => setLibrary(items.filter((item) => item.type === 'audio')));
+    // One canonical library record now represents the paired audio/video
+    // cache. Accept both old audio records and the new video records.
+    void getLibrary().then(async (items) => {
+      const playable = await Promise.all(items.map(async (item) => {
+        if (item.type !== 'video') return item;
+        const audioUri = `${FileSystem.documentDirectory}hymns-audio/${item.videoId}.mp3`;
+        const info = await FileSystem.getInfoAsync(audioUri);
+        return info.exists ? { ...item, localUri: audioUri, type: 'audio' as const } : item;
+      }));
+      setLibrary(playable);
+    });
     void ensureFactoryPresets().then((items) => setPresetCount(items.length));
     void loadAutomation().then((lanes) => {
       const master = lanes.find((lane) => lane.parameter === 'master');

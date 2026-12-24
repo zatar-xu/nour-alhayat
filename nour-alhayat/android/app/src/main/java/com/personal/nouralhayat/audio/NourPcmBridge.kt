@@ -8,4 +8,7 @@ object NourPcmBridge {
 
   @JvmStatic
   external fun processPcm16(buffer: ByteBuffer, bytes: Int, channels: Int, sampleRate: Int): Boolean
+
+  @JvmStatic
+  external fun processPcmFloat(buffer: ByteBuffer, bytes: Int, channels: Int, sampleRate: Int): Boolean
 }

@@ -11,14 +11,18 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   private var output = EMPTY_BUFFER
   private var inputEnded = false
   private var previousSample = 0
-  private val appBridge = runCatching {
+  private val appBridge16 = runCatching {
     Class.forName("com.personal.nouralhayat.audio.NourPcmBridge")
       .getMethod("processPcm16", ByteBuffer::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+  }.getOrNull()
+  private val appBridgeFloat = runCatching {
+    Class.forName("com.personal.nouralhayat.audio.NourPcmBridge")
+      .getMethod("processPcmFloat", ByteBuffer::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
   }.getOrNull()
   private val appBridgeTarget = runCatching { Class.forName("com.personal.nouralhayat.audio.NourPcmBridge").getField("INSTANCE").get(null) }.getOrNull()
 
   override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-    if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
+    if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
       format = AudioProcessor.AudioFormat.NOT_SET
       return format
     }
@@ -34,23 +38,29 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
       output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
     }
     output.clear()
-    val pcm = input.order(ByteOrder.LITTLE_ENDIAN)
-    while (pcm.remaining() >= 2) {
-      val value = pcm.short.toInt()
-      // Bounded single-sample de-click at the actual PCM boundary.
-      val sample = if (kDeClick && kotlin.math.abs(value - previousSample) > kClickThreshold) {
-        (value + previousSample) / 2
-      } else {
-        value
-      }
-      output.putShort(sample.toShort())
-      previousSample = sample
-    }
-    output.flip()
-    appBridge?.let { method ->
-      appBridgeTarget?.let { target ->
+    if (format.encoding == C.ENCODING_PCM_FLOAT) {
+      while (input.hasRemaining()) output.put(input.get())
+      output.flip()
+      appBridgeFloat?.let { method -> appBridgeTarget?.let { target ->
         runCatching { method.invoke(target, output, output.remaining(), format.channelCount, format.sampleRate) }
+      } }
+    } else {
+      val pcm = input.order(ByteOrder.LITTLE_ENDIAN)
+      while (pcm.remaining() >= 2) {
+        val value = pcm.short.toInt()
+        // Bounded single-sample de-click at the actual PCM boundary.
+        val sample = if (kDeClick && kotlin.math.abs(value - previousSample) > kClickThreshold) {
+          (value + previousSample) / 2
+        } else {
+          value
+        }
+        output.putShort(sample.toShort())
+        previousSample = sample
       }
+      output.flip()
+      appBridge16?.let { method -> appBridgeTarget?.let { target ->
+        runCatching { method.invoke(target, output, output.remaining(), format.channelCount, format.sampleRate) }
+      } }
     }
   }
 

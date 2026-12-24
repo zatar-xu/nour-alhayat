@@ -8,9 +8,11 @@ namespace nour::audio::pcm_bridge {
 #if defined(__ANDROID__)
 void setParameters(const MixerParameters& parameters);
 bool processPcm16(void* data, int bytes, int channels, int sampleRate) noexcept;
+bool processPcmFloat(void* data, int bytes, int channels, int sampleRate) noexcept;
 #else
 inline void setParameters(const MixerParameters&) {}
 inline bool processPcm16(void*, int, int, int) noexcept { return false; }
+inline bool processPcmFloat(void*, int, int, int) noexcept { return false; }
 #endif
 
 }  // namespace nour::audio::pcm_bridge
