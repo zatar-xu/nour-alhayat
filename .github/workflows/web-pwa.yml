@@ -64,6 +64,19 @@ jobs:
           # /agpeya, /hymns, or /mixer directly.
           find dist -type f -name '*.html' -print0 | xargs -0 sed -i \
             -e 's|<head>|<head><base href="/nour-alhayat/">|'
+      - name: Inject static PWA metadata for iOS installation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          tags = '''<meta name="theme-color" content="#2C5F5D"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="نور الحياة"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-touch-fullscreen" content="yes"><link rel="manifest" href="/nour-alhayat/manifest.json"><link rel="apple-touch-icon" href="/nour-alhayat/icons/icon-192.png">'''
+          for name in ('index.html', '404.html'):
+              path = Path('dist') / name
+              if path.exists():
+                  html = path.read_text()
+                  if 'apple-mobile-web-app-capable' not in html:
+                      html = html.replace('<head>', '<head>' + tags, 1)
+                  path.write_text(html)
+          PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

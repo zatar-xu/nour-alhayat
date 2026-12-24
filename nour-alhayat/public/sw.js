@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'mybible-shell-v5';
-const RUNTIME_CACHE = 'mybible-runtime-v5';
+const SHELL_CACHE = 'mybible-shell-v6';
+const RUNTIME_CACHE = 'mybible-runtime-v6';
 const BASE = self.registration.scope;
 const SHELL = [new URL('./', BASE).href, new URL('./index.html', BASE).href, new URL('./manifest.json', BASE).href, new URL('./icons/icon-192.png', BASE).href, new URL('./icons/icon-512.png', BASE).href];
 
@@ -9,6 +9,10 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => ![SHELL_CACHE, RUNTIME_CACHE].includes(key)).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {
