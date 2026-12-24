@@ -195,4 +195,18 @@ bool LspDepopperAdapter::process(juce::AudioBuffer<float>& buffer) noexcept {
 #endif
 }
 
+bool FaustSoftClipAdapter::process(juce::AudioBuffer<float>& buffer, float drive, float mix) noexcept {
+  if (mix <= 0.0f) return false;
+  const auto wet = std::clamp(mix, 0.0f, 1.0f);
+  const auto gain = std::clamp(drive, 0.1f, 8.0f);
+  for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+    auto* data = buffer.getWritePointer(channel);
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
+      const auto dry = data[sample];
+      data[sample] = dry * (1.0f - wet) + faust::process(dry * gain) * wet;
+    }
+  }
+  return true;
+}
+
 }  // namespace nour::audio

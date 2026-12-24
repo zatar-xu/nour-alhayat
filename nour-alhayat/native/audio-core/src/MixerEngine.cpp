@@ -616,7 +616,8 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   if (parameters_.advanced.saturationEnabled && parameters_.advanced.saturationMix > 0.0f) {
     const auto drive = parameters_.advanced.saturationDrive;
     const auto mix = parameters_.advanced.saturationMix;
-    const auto providerHandled = chowSoftClip_.process(buffer, drive, mix);
+    const auto providerHandled = chowSoftClip_.process(buffer, drive, mix) ||
+                                 faustSoftClip_.process(buffer, drive, mix);
     for (int channel = 0; channel < numChannels && !providerHandled; ++channel) {
       auto* data = buffer.getWritePointer(channel);
       for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {

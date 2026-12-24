@@ -5,6 +5,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
+#include "FaustSoftClipGenerated.h"
 
 #if defined(NOUR_HAS_SIGNALSMITH)
 #include "signalsmith-stretch.h"
@@ -111,6 +112,11 @@ class LspDepopperAdapter final {
 #endif
   int maximumBlockSize_ = 0;
   bool ready_ = false;
+};
+
+class FaustSoftClipAdapter final {
+ public:
+  bool process(juce::AudioBuffer<float>& buffer, float drive, float mix) noexcept;
 };
 
 }  // namespace nour::audio

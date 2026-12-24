@@ -102,7 +102,9 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
     target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include")
     target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_KFR=1)
   endif()
-  if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-dsp-units/include/lsp-plug.in/dsp-units/util/Depopper.h")
+  if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-dsp-units/include/lsp-plug.in/dsp-units/util/Depopper.h"
+     AND EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-common-lib/include/lsp-plug.in/common/types.h"
+     AND EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-dsp-lib/include/lsp-plug.in/dsp/dsp.h")
     target_include_directories(nour_audio_core PUBLIC
       "${NOUR_EXTERNAL_DSP_ROOT}/lsp-dsp-units/include"
       "${NOUR_EXTERNAL_DSP_ROOT}/lsp-common-lib/include"
