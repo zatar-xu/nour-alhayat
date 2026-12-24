@@ -3,7 +3,7 @@ import { Image, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-na
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppText } from '@/components/ui/AppText';
 import { useTheme } from '@/providers/ThemeProvider';
-import { getHymnProxyStreamUrl, getHymnStreamUrl, getHymnVideoDirectStreamUrl } from '@/services/hymns/downloader';
+import { getHymnProxyStreamUrl, getHymnVideoDirectStreamUrl } from '@/services/hymns/downloader';
 import { alignHymnLyrics, getHymnLyrics } from '@/services/hymns/lyrics';
 import { getHymnNavigation } from '@/services/storage/hymnNavigation';
 import { cacheHymnMedia, getCachedHymnMediaUrl } from '@/services/web/pwaStorage';
@@ -24,7 +24,7 @@ export default function WebHymnPlayer() {
   const [lyrics, setLyrics] = useState<HymnLyrics | null>(null); const [lyricsLoading, setLyricsLoading] = useState(true); const [nextItem, setNextItem] = useState<HymnVideo | null>(null);
 
   useEffect(() => { let cancelled = false; if (!videoId) return undefined; setError(null); void (async () => {
-    const cachedAudio = await getCachedHymnMediaUrl(videoId, 'audio'); const url = cachedAudio ?? await getHymnStreamUrl(videoId); if (cancelled) return;
+    const cachedAudio = await getCachedHymnMediaUrl(videoId, 'audio'); const url = cachedAudio ?? getHymnProxyStreamUrl(videoId, 'audio'); if (cancelled) return;
     setAudioUri(url); if (!cachedAudio) void cacheHymnMedia(videoId, 'audio', url);
     const cachedVideo = await getCachedHymnMediaUrl(videoId, 'video');
     if (cachedVideo) setVideoUri(cachedVideo); else { const direct = await getHymnVideoDirectStreamUrl(videoId).catch(() => getHymnProxyStreamUrl(videoId, 'video')); if (!cancelled) { setVideoUri(direct); void cacheHymnMedia(videoId, 'video', direct); } }

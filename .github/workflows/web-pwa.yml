@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Export Expo Web
+        env:
+          EXPO_PUBLIC_HYMNS_API_URL: https://nour-alhayat-production.up.railway.app
+          EXPO_PUBLIC_HYMNSEARCH_API_URL: https://nour-alhayat-production.up.railway.app
         run: npm run web:build
       - name: Validate static export and native boundary
         run: npm run web:validate
