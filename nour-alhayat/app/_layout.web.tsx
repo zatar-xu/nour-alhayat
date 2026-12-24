@@ -16,6 +16,7 @@ import HymnsLibrary from './(tabs)/hymns/library';
 import HymnVideo from './(tabs)/hymns/[videoId].web';
 import Mixer from './(tabs)/mixer';
 import Settings from './(tabs)/settings';
+import WebBottomNav from '@/components/web/WebBottomNav';
 
 export default function WebRootLayout() {
   const pathname = usePathname();
@@ -71,6 +72,7 @@ export default function WebRootLayout() {
         <View style={{ flex: 1, backgroundColor: '#0f1720' }}>
           <ThemeProvider>
             {routeComponent || <Stack screenOptions={{ headerShown: false }} />}
+            <WebBottomNav />
           </ThemeProvider>
         </View>
       </SafeAreaProvider>
