@@ -80,7 +80,12 @@ export class ProfessionalMixerSession {
     for (const filter of filters) { previous.connect(filter); previous = filter; }
     // The compressor's direct output is also connected above; disable its duplicate
     // path only by using zero input gain on the direct branch when EQ is active.
-    compressor.disconnect(master); previous.connect(master);
+    compressor.disconnect(master);
+    // Keep the final stereo-control node in the live path. Previously the
+    // panner was instantiated and updated but bypassed by a direct
+    // `previous -> master` connection, so the corresponding mixer control was
+    // visual-only on web.
+    previous.connect(panner); panner.connect(master);
     this.graph = { context, input, subgroup, fxBus, fxReturn, master, compressor, analyser, filters, delay, delayFeedback, delayWet, panner, source: null, element: null };
   }
 
