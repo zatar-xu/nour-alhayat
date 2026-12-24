@@ -596,24 +596,31 @@ async function getYoutubeCaptionTrack(videoId) {
 
 function extractDescriptionLyrics(description, expectedTitle = '') {
   const raw = String(description || '').replace(/\r/g, '').trim();
-  if (raw.length < 30) return null;
-  const marker = raw.match(/(?:كلمات(?:\s+الترنيمة)?|lyrics)\s*:?/i);
-  // A YouTube description is often promotional copy, not lyrics. Only accept
-  // an unmarked description when it identifies the requested track; this keeps
-  // a mismatched video title from becoming fake hymn lyrics.
-  if (!marker && expectedTitle) {
-    const titleTokens = normalizeForMatch(expectedTitle).split(/\s+/).filter((token) => token.length > 2);
-    const descriptionText = normalizeForMatch(raw);
-    if (titleTokens.length && !titleTokens.every((token) => descriptionText.includes(token))) return null;
-  }
-  const body = (marker ? raw.slice(marker.index + marker[0].length) : raw)
-    .split(/(?:\n_{3,}|\nFollow us|\nتابعونا|\n#)/i)[0]
+  if (raw.length < 40) return null;
+  // A description is metadata by default. Accept it only when the uploader
+  // explicitly marks a lyrics block; otherwise titles, distribution credits,
+  // links, and promotional text must never be shown as hymn lyrics.
+  const marker = raw.match(/(?:^|\n)\s*(?:كلمات(?:\s+الترنيمة)?|lyrics)\s*[:：-]?\s*/i);
+  if (!marker) return null;
+  const body = raw.slice(marker.index + marker[0].length)
+    .split(/\n(?:توزيع|توزيع موسيقي|اداء|أداء|الحان|ألحان|غناء|تابعونا|follow us|subscribe)\s*[:：-]?/i)[0]
+    .split(/\n_{3,}|\n#/i)[0]
     .replace(/https?:\/\/\S+/g, '')
-    .replace(/\n{3,}/g, '\n')
     .trim();
-  return body.length >= 30 ? { source: 'youtube', synced: false, wordSynced: false, instrumental: false, lines: plainLyricLines(body), plainLyrics: body } : null;
+  const lines = body.split(/\n+/).map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line.length >= 2 && !/^(توزيع|اداء|أداء|الحان|ألحان|غناء|كلمات|lyrics)\s*[:：-]/i.test(line));
+  const plain = lines.join('\n');
+  const arabicChars = (plain.match(/[\u0600-\u06ff]/gu) || []).length;
+  if (lines.length < 3 || plain.length < 50 || arabicChars < 20) return null;
+  if (expectedTitle) {
+    const titleTokens = normalizeForMatch(expectedTitle).split(/\s+/).filter((token) => token.length > 2);
+    // A marked lyrics block does not need to repeat the title, but if it does,
+    // do not allow a block that consists only of the title/metadata.
+    const lyricTokens = normalizeForMatch(plain).split(/\s+/).filter(Boolean);
+    if (titleTokens.length && lyricTokens.length <= titleTokens.length) return null;
+  }
+  return { source: 'youtube-description-lyrics', synced: false, wordSynced: false, instrumental: false, lines: plainLyricLines(plain), plainLyrics: plain };
 }
-
 function normalizeForMatch(value) {
   return String(value || '').normalize('NFKC').toLocaleLowerCase().replace(/[\u064B-\u065F\u0670]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/[ى]/g, 'ي').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
@@ -637,7 +644,7 @@ async function fetchTimed(url, init, timeoutMs) {
 async function resolveCaptionLyrics(videoId, title = '') {
   // Version the lyric cache after tightening source validation; this prevents
   // an earlier catalog-page false positive from surviving a deployment.
-  const cachedLyrics = await readPersistent('captions-v2', videoId);
+  const cachedLyrics = await readPersistent('captions-v3', videoId);
   if (cachedLyrics?.lines?.length) return cachedLyrics;
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
@@ -693,7 +700,7 @@ app.get('/api/lyrics', async (req, res) => {
       return captions || await resolveCatalogLyrics(catalogTitle, catalogArtist);
     });
     if (!result) return res.status(404).json({ error: 'لا توجد ترجمة أو كلمات في الفيديو' });
-    void writePersistent('captions-v2', videoId, result);
+    void writePersistent('captions-v3', videoId, result);
     return res.json(result);
   } catch (error) {
     console.error('Lyrics captions error:', error);
