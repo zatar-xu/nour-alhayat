@@ -757,22 +757,22 @@ app.get('/api/lyrics/transcribe', async (req, res) => {
   const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
   const sourceLyrics = typeof req.query.sourceLyrics === 'string' ? req.query.sourceLyrics.trim() : '';
   try {
+    // This endpoint is an alignment worker, not a lyric generator. Always
+    // resolve authoritative source text first and never return raw Whisper
+    // text to the client.
+    const source = sourceLyrics
+      ? { source: 'source', synced: false, wordSynced: false, instrumental: false, lines: plainLyricLines(sourceLyrics), plainLyrics: sourceLyrics }
+      : await resolveCaptionLyrics(videoId, title) || await resolveCatalogLyrics(title, artist);
+    if (!source?.lines?.length) return res.status(404).json({ error: 'لا توجد كلمات مصدرية لمزامنتها' });
     const result = await sharedLyricsRequest(`whisper:${videoId}:${normalizeForMatch(title)}:${normalizeForMatch(artist)}`, videoId, () => resolveWhisperLyrics(videoId));
     if (!result) return res.status(404).json({ error: 'لم يعثر Whisper على كلمات واضحة' });
-    if (title) {
-      const source = sourceLyrics
-        ? { source: 'arabic-source', synced: false, wordSynced: false, instrumental: false, lines: plainLyricLines(sourceLyrics), plainLyrics: sourceLyrics }
-        : /[\u0600-\u06ff]/u.test(title)
-          ? await Promise.race([fetchDirectArabicHymnSources(title, artist), new Promise((resolve) => setTimeout(() => resolve(null), 8000))])
-          : await resolveCatalogLyrics(title, artist);
-      try {
-        const aligned = alignSourceLyricsToWhisper(source, result);
-        if (aligned) return res.json(aligned);
-      } catch (alignmentError) {
-        console.warn('Arabic lyric alignment failed; returning Whisper timing:', alignmentError.message);
-      }
+    try {
+      const aligned = alignSourceLyricsToWhisper(source, result);
+      if (aligned) return res.json(aligned);
+    } catch (alignmentError) {
+      console.warn('Source lyric alignment failed:', alignmentError.message);
     }
-    return res.json(result);
+    return res.status(422).json({ error: 'تعذر مزامنة الكلمات المصدرية كلمة بكلمة' });
   } catch (error) {
     console.error('Local Whisper error:', error);
     const timedOut = error?.code === 'ETIMEDOUT' || /timeout/i.test(error?.message || '');

@@ -18,16 +18,20 @@ async function saveLibrary(items: DownloadedHymn[]): Promise<void> {
 
 export async function addToLibrary(item: DownloadedHymn): Promise<void> {
   const library = await getLibrary();
-  const next = library.filter((entry) => !(entry.videoId === item.videoId && entry.type === item.type));
+  // A downloaded hymn is one library item even though it has two cache files
+  // (audio + video). Keeping one row prevents the same hymn from appearing
+  // twice after the background audio/video cache completes.
+  const next = library.filter((entry) => entry.videoId !== item.videoId);
   next.push(item);
   await saveLibrary(next);
 }
 
 export async function removeFromLibrary(videoId: string, type: 'video' | 'audio'): Promise<void> {
   const library = await getLibrary();
-  const item = library.find((entry) => entry.videoId === videoId && entry.type === type);
-  if (item) await FileSystem.deleteAsync(item.localUri, { idempotent: true });
-  await saveLibrary(library.filter((entry) => !(entry.videoId === videoId && entry.type === type)));
+  const items = library.filter((entry) => entry.videoId === videoId);
+  await Promise.all(items.map((item) => FileSystem.deleteAsync(item.localUri, { idempotent: true })));
+  // Remove both representations together. They belong to one offline hymn.
+  await saveLibrary(library.filter((entry) => entry.videoId !== videoId));
 }
 
 export async function isInLibrary(videoId: string, type: 'video' | 'audio'): Promise<boolean> {

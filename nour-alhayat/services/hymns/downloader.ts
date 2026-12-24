@@ -110,13 +110,22 @@ async function downloadHymnMediaOnce(video: HymnVideo, onProgress?: (progress: n
   const sourceUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`;
   const audioUri = `${AUDIO_DIR}${video.videoId}.mp3`;
   const videoUri = `${VIDEO_DIR}${video.videoId}.mp4`;
+  const ensureCached = async (type: 'audio' | 'video', progressStart: number, progressSpan: number) => {
+    const existing = await FileSystem.getInfoAsync(type === 'audio' ? audioUri : videoUri);
+    if (existing.exists && (existing.size ?? 0) > 1024) {
+      onProgress?.(progressStart + progressSpan);
+      await touchHymnCacheAsset(video.videoId, type);
+      return type === 'audio' ? audioUri : videoUri;
+    }
+    const remote = `${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=${type}`;
+    return downloadRemote(remote, type === 'audio' ? audioUri : videoUri, (progress) => onProgress?.(progressStart + progress * progressSpan));
+  };
   // Audio and video are independent cache objects. Download them in parallel
-  // after playback has already started instead of making video wait for audio.
-  // This cuts cold-cache time roughly in half and never blocks first paint.
+  // after playback has already started, but never delete a valid cache file.
   try {
     await Promise.all([
-      downloadRemote(`${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=audio`, audioUri, (progress) => onProgress?.(progress * 0.5)),
-      downloadRemote(`${BACKEND}/api/download?url=${encodeURIComponent(sourceUrl)}&type=video`, videoUri, (progress) => onProgress?.(0.5 + progress * 0.5)),
+      ensureCached('audio', 0, 0.5),
+      ensureCached('video', 0.5, 0.5),
     ]);
   } catch (error) {
     await Promise.all([

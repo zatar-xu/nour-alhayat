@@ -87,18 +87,29 @@ async function fetchLocalWhisper(videoId: string, title = '', artist = '', sourc
   return isUsableLyrics(body) ? { ...body, source: 'whisper' } : null;
 }
 
+/** Aligns provider-supplied text to audio timing; it never creates lyric text. */
+export async function alignHymnLyrics(input: { videoId: string; title: string; artist?: string }, source: HymnLyrics): Promise<HymnLyrics | null> {
+  if (source.wordSynced || !source.plainLyrics?.trim()) return source;
+  const aligned = await fetchLocalWhisper(input.videoId, normalizeHymnTitle(input.title), input.artist?.trim() || 'Christian Hymn', source.plainLyrics);
+  if (!aligned?.wordSynced || !aligned.lines.length) return null;
+  const cacheKey = `${CACHE_PREFIX}${input.videoId}:aligned`;
+  await AsyncStorage.setItem(cacheKey, JSON.stringify(aligned));
+  await recordHymnLyrics(input.videoId, aligned);
+  return aligned;
+}
+
 function score(candidate: Candidate): number {
   const { lyrics } = candidate;
   return candidate.priority + (lyrics.synced ? 100 : 0) + (lyrics.wordSynced ? 40 : 0) + Math.min(40, (lyrics.lines.length || lyrics.plainLyrics?.length || 0) / 20);
 }
 
-async function loadHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, transcribe: boolean): Promise<HymnLyrics | null> {
-  const cacheKey = `${CACHE_PREFIX}${input.videoId}`;
+async function loadHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, transcribe: boolean, alignWords: boolean): Promise<HymnLyrics | null> {
+  const cacheKey = `${CACHE_PREFIX}${input.videoId}${alignWords ? ':aligned' : ''}`;
   const cached = await AsyncStorage.getItem(cacheKey);
   if (cached) {
     try {
       const value = JSON.parse(cached) as unknown;
-      if (isUsableLyrics(value) && (!transcribe || value.synced)) return { ...value, source: 'cache' };
+      if (isUsableLyrics(value) && (!alignWords || value.wordSynced) && (!transcribe || value.synced)) return { ...value, source: 'cache' };
     } catch { await AsyncStorage.removeItem(cacheKey); }
   }
   const title = normalizeHymnTitle(input.title);
@@ -110,6 +121,17 @@ async function loadHymnLyrics(input: { videoId: string; title: string; artist?: 
   ]);
   const candidates = results.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
   const current = candidates.sort((a, b) => score(b) - score(a))[0];
+  // The source provider owns the lyric text. Whisper is used only as a timing
+  // signal and the backend must return the original source words after it
+  // aligns them. It is never accepted as generated lyric text here.
+  if (alignWords && current && !current.lyrics.wordSynced && current.lyrics.plainLyrics) {
+    const aligned = await fetchLocalWhisper(input.videoId, title, artist, current.lyrics.plainLyrics);
+    if (aligned?.wordSynced && aligned.lines.length) {
+      await AsyncStorage.setItem(cacheKey, JSON.stringify(aligned));
+      await recordHymnLyrics(input.videoId, aligned);
+      return aligned;
+    }
+  }
   if (transcribe && (!current || !current.lyrics.synced)) {
     const whisper = await fetchLocalWhisper(input.videoId, title, artist, current?.lyrics.plainLyrics || '');
     if (whisper) candidates.push({ lyrics: whisper, priority: 75 });
@@ -122,16 +144,17 @@ async function loadHymnLyrics(input: { videoId: string; title: string; artist?: 
   return best;
 }
 
-export async function getHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, options: { transcribe?: boolean } = {}): Promise<HymnLyrics | null> {
+export async function getHymnLyrics(input: { videoId: string; title: string; artist?: string; durationSeconds?: number }, options: { transcribe?: boolean; alignWords?: boolean } = {}): Promise<HymnLyrics | null> {
   const transcribe = options.transcribe === true;
-  const requestKey = `${input.videoId}:${transcribe ? 'transcribe' : 'index'}`;
+  const alignWords = options.alignWords === true;
+  const requestKey = `${input.videoId}:${transcribe ? 'transcribe' : 'index'}:${alignWords ? 'aligned' : 'source'}`;
   const blockedUntil = noResultUntil.get(requestKey) ?? 0;
   if (blockedUntil > Date.now()) return null;
   const existing = lyricsInFlight.get(requestKey);
   if (existing) return existing;
   const request = new Promise<HymnLyrics | null>((resolve) => {
     const timer = setTimeout(() => resolve(null), LYRICS_REQUEST_TIMEOUT_MS);
-    void loadHymnLyrics(input, transcribe).then(resolve, () => resolve(null)).finally(() => clearTimeout(timer));
+    void loadHymnLyrics(input, transcribe, alignWords).then(resolve, () => resolve(null)).finally(() => clearTimeout(timer));
   }).then((result) => {
     if (!result) noResultUntil.set(requestKey, Date.now() + NO_RESULT_TTL_MS);
     return result;

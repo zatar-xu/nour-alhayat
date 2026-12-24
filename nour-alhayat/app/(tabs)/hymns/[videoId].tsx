@@ -14,7 +14,7 @@ import { addToLibrary } from '@/services/storage/hymnsLibrary';
 import { addHymnToQueue, getHymnQueue, isHymnLiked, toggleHymnLiked } from '@/services/storage/hymnPreferences';
 import { addHymnToPlaylist, getHymnPlaylists } from '@/services/storage/hymnPlaylists';
 import { getHymnNavigation } from '@/services/storage/hymnNavigation';
-import { getHymnLyrics } from '@/services/hymns/lyrics';
+import { alignHymnLyrics, getHymnLyrics } from '@/services/hymns/lyrics';
 import { HymnLyrics } from '@/types/lyrics';
 import { HymnVideo } from '@/types/hymn';
 import { LyricsBottomSheet } from '@/components/player/LyricsBottomSheet';
@@ -70,12 +70,9 @@ export default function HymnPlayer() {
     if (!sourceUri) return;
     let cancelled = false;
     const localEffects = sourceUri.startsWith('file://') || sourceUri.startsWith('/');
-    // Video mode owns the audio output. Do not also start the hidden audio
-    // player, otherwise Android mixes two clocks and repeatedly pauses/restarts.
-    if (visualMode === 'video') {
-      if (localEffects) void pauseLocalHymn(); else TrackPlayer.pause();
-      return () => { cancelled = true; };
-    }
+    // Keep one canonical audio clock in both visual modes. The video surface
+    // is muted, so changing image/video never pauses the mixer or creates a
+    // second competing audio session.
     const start = async () => {
       if (localEffects) {
         if (videoId) void touchHymnCacheAsset(videoId, 'audio');
@@ -108,7 +105,7 @@ export default function HymnPlayer() {
       }
     });
     return () => { cancelled = true; clearInterval(timer); stateSub.remove(); errorSub.remove(); if (localEffects) void stopLocalHymn(); else void TrackPlayer.pause(); };
-  }, [sourceUri, visualMode]);
+  }, [sourceUri]);
 
   useEffect(() => {
     let active = true;
@@ -143,10 +140,8 @@ export default function HymnPlayer() {
         setTimeout(() => {
           // Start audio caching almost immediately, but never await it before
           // playback. Video caching follows after audio to limit bandwidth.
-          void downloadHymn(cacheVideo, 'audio')
-            .then((audioUri) => addToLibrary({ ...cacheVideo, type: 'audio', localUri: audioUri, downloadedAt: Date.now() }))
-            .then(() => downloadHymn(cacheVideo, 'video'))
-            .then(() => addToLibrary({ ...cacheVideo, type: 'video', localUri: `${FileSystem.documentDirectory}hymns-video/${videoId}.mp4`, downloadedAt: Date.now() }))
+          void Promise.all([downloadHymn(cacheVideo, 'audio'), downloadHymn(cacheVideo, 'video')])
+            .then(([, videoUri]) => addToLibrary({ ...cacheVideo, type: 'video', localUri: videoUri, downloadedAt: Date.now() }))
             .catch(() => undefined);
         }, 250);
       }
@@ -157,9 +152,9 @@ export default function HymnPlayer() {
         // for metadata extraction before mounting the player.
         const proxyUri = getHymnProxyStreamUrl(videoId, 'audio');
         if (active) setSourceUri(proxyUri);
-        void getHymnStreamUrl(videoId).then((directUrl) => {
-          if (active && directUrl.startsWith('http')) setSourceUri(directUrl);
-        }).catch(() => undefined);
+        // Warm the signed URL cache without replacing the mounted proxy. A
+        // late URL swap tears down TrackPlayer and causes an audible gap.
+        void getHymnStreamUrl(videoId).catch(() => undefined);
       }
       // Start caption lookup as soon as the player opens; duration is only an
       // optional ranking hint and must not block the lyrics request.
@@ -200,9 +195,8 @@ export default function HymnPlayer() {
   const seekTo = (position: number) => {
     const nextPosition = Math.max(0, Math.min(duration || Number.MAX_SAFE_INTEGER, position));
     savePosition(nextPosition);
-    if (visualMode === 'video') {
-      visualVideoRef.current?.seek(nextPosition);
-    } else if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) {
+    if (visualMode === 'video') visualVideoRef.current?.seek(nextPosition);
+    if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) {
       void seekLocalHymn(nextPosition);
     } else {
       TrackPlayer.seekTo(nextPosition);
@@ -218,12 +212,13 @@ export default function HymnPlayer() {
       // lets the player start independently of lyric extraction.
       const result = await getHymnLyrics({ videoId, title: title ?? 'ترنيمة', durationSeconds }, { transcribe: false });
       setLyrics(result);
-      if (!result) setLyricsError('تعذر استخراج الكلمات تلقائيًا من مصادر الترجمة والصوت');
+      if (!result) setLyricsError('لم تُعثر على كلمات موثقة من المصادر');
       setLyricsLoading(false);
-      if (!result || !result.synced) {
-        // Complete transcription is deliberately detached from first paint.
-        void getHymnLyrics({ videoId, title: title ?? 'ترنيمة', durationSeconds }, { transcribe: true }).then((complete) => {
-          if (complete) { setLyrics(complete); setLyricsError(null); }
+      // Show the complete source lyrics immediately. Word timing is a
+      // detached enhancement and can never replace the provider text.
+      if (result && !result.wordSynced && result.plainLyrics) {
+        void alignHymnLyrics({ videoId, title: title ?? 'ترنيمة' }, result).then((aligned) => {
+          if (aligned) setLyrics(aligned);
         }).catch(() => undefined);
       }
     } finally { setLyricsLoading(false); }
@@ -233,11 +228,8 @@ export default function HymnPlayer() {
     const next = visualMode === 'image' ? 'video' : 'image';
     resumeAtRef.current = current || resumeAt;
     setVisualError(null);
-    if (next === 'video') {
-      requestAnimationFrame(() => visualVideoRef.current?.seek(current || resumeAt));
-    } else {
-      if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void seekLocalHymn(current || resumeAt); else TrackPlayer.seekTo(current || resumeAt);
-    }
+    requestAnimationFrame(() => visualVideoRef.current?.seek(current || resumeAt));
+    if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void seekLocalHymn(current || resumeAt); else TrackPlayer.seekTo(current || resumeAt);
     setPaused(false);
     setVisualMode(next);
     if (videoId) void AsyncStorage.setItem(`${VISUAL_MODE_PREFIX}${videoId}`, next);
@@ -324,7 +316,7 @@ export default function HymnPlayer() {
     </View>
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', width: '100%' }}>
       <View style={{ position: 'relative', width: '100%' }}>
-        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted={false} rate={rate} resizeMode="contain" progressUpdateInterval={250} onLoad={({ duration: loadedDuration }) => { if (videoId && visualUri.startsWith('file://')) void touchHymnCacheAsset(videoId, 'video'); setDuration(loadedDuration); void loadLyrics(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => savePosition(currentTime)} onEnd={() => { if (videoId) void clearHymnPlaybackPosition(videoId); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); setPaused(false); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
+        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted rate={rate} resizeMode="contain" progressUpdateInterval={500} onLoad={({ duration: loadedDuration }) => { if (videoId && visualUri.startsWith('file://')) void touchHymnCacheAsset(videoId, 'video'); if (!duration) setDuration(loadedDuration); void loadLyrics(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => { if (Math.abs(currentTime - current) > 2) visualVideoRef.current?.seek(current); }} onEnd={() => { if (videoId) void clearHymnPlaybackPosition(videoId); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); setPaused(false); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
         {visualMode === 'video' && visualUri && !visualError && <Pressable accessibilityRole="button" accessibilityLabel="ملء الشاشة" onPress={() => { visualVideoRef.current?.presentFullscreenPlayer(); }} style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: 'rgba(0,0,0,.65)', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 }}><AppText variant="caption" style={{ color: '#FFF' }}>ملء الشاشة</AppText></Pressable>}
       </View>
     </View>
@@ -349,14 +341,12 @@ export default function HymnPlayer() {
           if (toggleBusyRef.current) return;
           toggleBusyRef.current = true;
           const local = sourceUri?.startsWith('file://') || sourceUri?.startsWith('/');
-          const currentlyPlaying = visualMode === 'video' ? !paused : local ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
+          const currentlyPlaying = local ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
           const nextPaused = currentlyPlaying;
           setPaused(nextPaused);
-          const command = visualMode === 'video'
-            ? Promise.resolve()
-            : nextPaused
-              ? (local ? pauseLocalHymn() : Promise.resolve(TrackPlayer.pause()))
-              : (local ? resumeLocalHymn() : Promise.resolve(TrackPlayer.play()));
+          const command = nextPaused
+            ? (local ? pauseLocalHymn() : Promise.resolve(TrackPlayer.pause()))
+            : (local ? resumeLocalHymn() : Promise.resolve(TrackPlayer.play()));
           void Promise.resolve(command).finally(() => {
             setTimeout(() => { toggleBusyRef.current = false; }, 180);
           });
