@@ -24,7 +24,17 @@ export async function saveSearch(query: string, data: HymnSearchResult): Promise
 
 export async function loadSearch(query: string): Promise<HymnSearchResult | null> {
   if (process.env.EXPO_OS === 'web') {
-    try { const data = JSON.parse(await AsyncStorage.getItem(`${WEB_KEY}${key(query)}`) ?? 'null') as HymnSearchResult | null; return data && Date.now() - data.fetchedAt <= TTL_MS ? data : null; } catch { return null; }
+    try {
+      const storageKey = `${WEB_KEY}${key(query)}`;
+      const data = JSON.parse(await AsyncStorage.getItem(storageKey) ?? 'null') as HymnSearchResult | null;
+      // An empty response is a failed/temporary search, not a usable cache hit.
+      // Returning it here used to prevent the network fallback from ever running.
+      if (!data || !Array.isArray(data.results) || data.results.length === 0) {
+        if (data) await AsyncStorage.removeItem(storageKey);
+        return null;
+      }
+      return Date.now() - data.fetchedAt <= TTL_MS ? data : null;
+    } catch { return null; }
   }
   if (!FileSystem.documentDirectory) return null;
   const path = `${SEARCH_DIR}${key(query)}.json`;
@@ -32,6 +42,12 @@ export async function loadSearch(query: string): Promise<HymnSearchResult | null
   if (!info.exists) return null;
   try {
     const data = JSON.parse(await FileSystem.readAsStringAsync(path)) as HymnSearchResult;
+    // Never treat an empty result as a valid cache hit: it makes the UI show
+    // "no hymns" forever until the TTL expires.
+    if (!Array.isArray(data.results) || data.results.length === 0) {
+      await FileSystem.deleteAsync(path, { idempotent: true });
+      return null;
+    }
     return Date.now() - data.fetchedAt <= TTL_MS ? data : null;
   } catch {
     return null;

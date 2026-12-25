@@ -22,10 +22,21 @@ export function useHymnSearch() {
         setFromCache(true);
         return;
       }
-      const apiResults = hymnSearchConfigured() ? await searchHymnsApi(query) : [];
+      // The backend is a lyrics/index source and can legitimately return zero
+      // video records for a new Arabic title. Do not let that empty response
+      // end the search; fall through to YouTube's video search.
+      let apiResults: HymnVideo[] = [];
+      try {
+        if (hymnSearchConfigured()) apiResults = await searchHymnsApi(query);
+      } catch {
+        // YouTube remains the primary video-search fallback when the index is
+        // cold, stale, or temporarily unavailable.
+      }
       const response = apiResults.length ? { results: apiResults } : await searchHymns(query);
       setResults(response.results);
-      await saveSearch(query, { query: query.trim(), results: response.results, fetchedAt: Date.now(), nextPageToken: response.nextPageToken });
+      if (response.results.length > 0) {
+        await saveSearch(query, { query: query.trim(), results: response.results, fetchedAt: Date.now(), nextPageToken: response.nextPageToken });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'فشل البحث');
       setResults([]);
