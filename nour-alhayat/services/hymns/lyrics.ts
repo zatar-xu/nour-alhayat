@@ -6,7 +6,7 @@ export { normalizeHymnTitle, parseLrc } from './lyricsParser';
 
 const LRCLIB_API = 'https://lrclib.net/api';
 const LYRICS_API = 'https://api.lyrics.ovh/v1';
-const BACKEND = (process.env.EXPO_PUBLIC_HYMNS_API_URL || 'https://nour-alhayat-production.up.railway.app').replace(/\/$/, '');
+const BACKEND = (process.env.EXPO_PUBLIC_HYMNS_API_URL || 'https://nour-alhayat-backend-production.up.railway.app').replace(/\/$/, '');
 const CACHE_PREFIX = '@nour/hymns/lyrics-v3:';
 const NO_RESULT_TTL_MS = 15_000;
 const LYRICS_REQUEST_TIMEOUT_MS = 35_000;

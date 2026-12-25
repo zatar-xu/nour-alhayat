@@ -6,7 +6,7 @@ import { recordHymnAsset, touchHymnCacheAsset } from '@/services/storage/hymnMan
 // Public Railway endpoint is the web-safe fallback. CI cannot read a local
 // .env file, and localhost would turn every web request into a 401/connection
 // failure. Native builds can still override this with EXPO_PUBLIC_HYMNS_API_URL.
-const BACKEND = (process.env.EXPO_PUBLIC_HYMNS_API_URL || 'https://nour-alhayat-production.up.railway.app').replace(/\/$/, '');
+const BACKEND = (process.env.EXPO_PUBLIC_HYMNS_API_URL || 'https://nour-alhayat-backend-production.up.railway.app').replace(/\/$/, '');
 const VIDEO_DIR = `${FileSystem.documentDirectory}hymns-video/`;
 const AUDIO_DIR = `${FileSystem.documentDirectory}hymns-audio/`;
 const STREAM_CACHE_TTL_MS = 4 * 60 * 1000;
