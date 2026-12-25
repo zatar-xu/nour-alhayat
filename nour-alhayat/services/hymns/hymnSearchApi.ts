@@ -1,5 +1,6 @@
 import { HymnVideo } from '@/types/hymn';
-const BASE_URL = (process.env.EXPO_PUBLIC_HYMNSEARCH_API_URL || process.env.EXPO_PUBLIC_HYMNS_API_URL || 'https://nour-alhayat-backend-production.up.railway.app').replace(/\/$/, '');
+const configuredSearchBackend = (process.env.EXPO_PUBLIC_HYMNSEARCH_API_URL || process.env.EXPO_PUBLIC_HYMNS_API_URL)?.replace(/\/$/, '');
+const BASE_URL = (configuredSearchBackend === 'https://nour-alhayat-production.up.railway.app' ? 'https://nour-alhayat-backend-production.up.railway.app' : configuredSearchBackend || 'https://nour-alhayat-backend-production.up.railway.app');
 type SearchItem = { title?: string; description?: string; source?: { url?: string; provider?: string } };
 function youtubeId(url?: string): string | null { try { const parsed = new URL(url || ''); return parsed.searchParams.get('v') || parsed.pathname.split('/').pop() || null; } catch { return null; } }
 export function hymnSearchConfigured(): boolean { return Boolean(BASE_URL); }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <mutex>
+#include <utility>
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -38,7 +39,11 @@ bool processPcm16(void* data, int bytes, int channels, int sampleRate) noexcept 
   if (bytes % frameBytes != 0) return false;
   const auto samples = bytes / frameBytes;
   if (samples > 8192) return false;
-  std::lock_guard lock(mutex);
+  // Never let Media3's realtime audio callback wait behind a UI parameter
+  // transaction. Returning pass-through for one block is preferable to an
+  // Android audio-thread stall/ANR while the mixer is being edited.
+  std::unique_lock lock(mutex, std::try_to_lock);
+  if (!lock.owns_lock()) return false;
   if (!prepared || preparedRate != sampleRate || preparedChannels != channels) {
     engine.prepare(sampleRate, 8192, channels);
     buffer.setSize(channels, 8192, false, false, true);
@@ -71,7 +76,8 @@ bool processPcmFloat(void* data, int bytes, int channels, int sampleRate) noexce
   if (bytes % frameBytes != 0) return false;
   const auto samples = bytes / frameBytes;
   if (samples > 8192) return false;
-  std::lock_guard lock(mutex);
+  std::unique_lock lock(mutex, std::try_to_lock);
+  if (!lock.owns_lock()) return false;
   if (!prepared || preparedRate != sampleRate || preparedChannels != channels) {
     engine.prepare(sampleRate, 8192, channels);
     buffer.setSize(channels, 8192, false, false, true);
