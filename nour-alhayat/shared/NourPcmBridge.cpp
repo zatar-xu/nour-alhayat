@@ -1,6 +1,7 @@
 #include "NourPcmBridge.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <utility>
@@ -10,6 +11,10 @@
 namespace nour::audio::pcm_bridge {
 namespace {
 std::mutex mutex;
+// Parameter writes originate on the JS/UI thread while Media3 calls the
+// processor on its realtime thread. Bypass one PCM block during a write rather
+// than allowing the callback to touch JUCE state while filters are rebuilt.
+std::atomic<bool> updating{false};
 MixerEngine engine;
 juce::AudioBuffer<float> buffer;
 bool prepared = false;
@@ -20,6 +25,7 @@ bool hasParameters = false;
 }
 
 void setParameters(const MixerParameters& parameters) {
+  updating.store(true, std::memory_order_release);
   std::lock_guard lock(mutex);
   if (!prepared) {
     engine.prepare(48000.0, 8192, 2);
@@ -31,10 +37,12 @@ void setParameters(const MixerParameters& parameters) {
   engine.setParameters(parameters);
   currentParameters = parameters;
   hasParameters = true;
+  updating.store(false, std::memory_order_release);
 }
 
 bool processPcm16(void* data, int bytes, int channels, int sampleRate) noexcept {
   if (data == nullptr || bytes <= 0 || (channels != 1 && channels != 2) || sampleRate < 8000) return false;
+  if (updating.load(std::memory_order_acquire)) return false;
   const auto frameBytes = channels * static_cast<int>(sizeof(std::int16_t));
   if (bytes % frameBytes != 0) return false;
   const auto samples = bytes / frameBytes;
@@ -72,6 +80,7 @@ bool processPcm16(void* data, int bytes, int channels, int sampleRate) noexcept 
 
 bool processPcmFloat(void* data, int bytes, int channels, int sampleRate) noexcept {
   if (data == nullptr || bytes <= 0 || (channels != 1 && channels != 2) || sampleRate < 8000) return false;
+  if (updating.load(std::memory_order_acquire)) return false;
   const auto frameBytes = channels * static_cast<int>(sizeof(float));
   if (bytes % frameBytes != 0) return false;
   const auto samples = bytes / frameBytes;
