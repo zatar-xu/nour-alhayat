@@ -21,6 +21,7 @@ import { LyricsBottomSheet } from '@/components/player/LyricsBottomSheet';
 import { getLocalHymnProgress, pauseLocalHymn, playLocalHymn, resumeLocalHymn, seekLocalHymn, stopLocalHymn } from '@/services/hymns/effectsPlayer';
 import { clearHymnPlaybackPosition, loadHymnPlaybackPosition, saveHymnPlaybackPosition } from '@/services/hymns/playbackStore';
 import { touchHymnCacheAsset } from '@/services/storage/hymnManifestStore';
+import { warmAutoMixer } from '@/services/mixer/autoMixer';
 
 const VISUAL_MODE_PREFIX = 'hymn-visual-mode:';
 const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -74,6 +75,10 @@ export default function HymnPlayer() {
     // is muted, so changing image/video never pauses the mixer or creates a
     // second competing audio session.
     const start = async () => {
+      // Prime the shared native session before RNTP receives the first PCM
+      // buffer. This is intentionally fire-and-forget: playback starts at
+      // once, while the default/persisted mixer graph is installed in parallel.
+      warmAutoMixer();
       if (localEffects) {
         if (videoId) void touchHymnCacheAsset(videoId, 'audio');
         await playLocalHymn(sourceUri, resumeAtRef.current);

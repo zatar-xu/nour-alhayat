@@ -15,7 +15,8 @@ import { loadDeck, pauseRemix, playRemix, setCrossfader, setDeckEffect, setDeckF
 import { exportRemix } from '@/services/hymns/remixExport';
 import { applyMixerState, getDefaultMixerState, getMixerMeter, getMixerState, startMixer, stopMixer, type MixerMeter, type MixerState } from '@/services/mixer/engine';
 import { loadPersistedMixerState, savePersistedMixerState } from '@/services/mixer/persistence';
-import { ProfessionalMixerSession } from '@/services/mixer/professionalEngine';
+import { getAutoMixerSession } from '@/services/mixer/autoMixer';
+import type { ProfessionalMixerSession } from '@/services/mixer/professionalEngine';
 import { ensureFactoryPresets, saveMixerPreset } from '@/services/mixer/presets';
 import { exportMixerPreset } from '@/services/mixer/presetTransfer';
 import { evaluateAutomation, loadAutomation, saveAutomation, type AutomationLane } from '@/services/mixer/automation';
@@ -235,7 +236,10 @@ export default function MixerScreen() {
   const compact = width < 520;
 
   useEffect(() => {
-    professionalSession.current = ProfessionalMixerSession.create();
+    // Reuse the app-wide session that also processes RNTP PCM. Disposing a
+    // screen-local session here would silently disable mixer routing after
+    // leaving and reopening the mixer screen.
+    professionalSession.current = getAutoMixerSession();
     try { TrackPlayer.setupPlayer({ android: { wakeMode: 'local', taskRemovedBehavior: 'continue' } }); } catch { /* setup is idempotent in native builds */ }
     void Promise.all([AsyncStorage.getItem(VOLUME_KEY), AsyncStorage.getItem(SPEED_KEY), AsyncStorage.getItem(SCENES_KEY)]).then(([savedVolume, savedSpeed, savedScenes]) => {
       const nextVolume = savedVolume ? clamp(Number(savedVolume)) : 0.85;
@@ -278,7 +282,7 @@ export default function MixerScreen() {
         setLiveMixer(getMixerState());
       } catch { /* player may not have a track yet */ }
     }, 250);
-    return () => { clearInterval(timer); professionalSession.current?.dispose(); professionalSession.current = null; };
+    return () => { clearInterval(timer); professionalSession.current = null; };
   }, []);
 
   useEffect(() => {
