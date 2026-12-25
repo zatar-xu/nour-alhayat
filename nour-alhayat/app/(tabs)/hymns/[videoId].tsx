@@ -114,6 +114,7 @@ export default function HymnPlayer() {
 
   useEffect(() => {
     let active = true;
+    let cacheTimer: ReturnType<typeof setTimeout> | null = null;
     (async () => {
       if (!videoId) return;
       const likedNow = await isHymnLiked(videoId);
@@ -142,13 +143,17 @@ export default function HymnPlayer() {
       if ((!hasAudioFile || !hasVideoFile) && backgroundCacheRef.current !== videoId) {
         backgroundCacheRef.current = videoId;
         const cacheVideo = { videoId, title: title ?? 'ترنيمة', channelTitle: '', thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, publishedAt: '' };
-        setTimeout(() => {
-          // Start audio caching almost immediately, but never await it before
-          // playback. Video caching follows after audio to limit bandwidth.
-          void Promise.all([downloadHymn(cacheVideo, 'audio'), downloadHymn(cacheVideo, 'video')])
-            .then(([, videoUri]) => addToLibrary({ ...cacheVideo, type: 'video', localUri: videoUri, downloadedAt: Date.now() }))
+        // Playback has priority over caching. Starting two full yt-dlp
+        // downloads 250ms after navigation saturated the Railway worker and
+        // competed with the first audio stream, which looked like a 10-minute
+        // loading screen. Wait for the player to settle, cache audio first,
+        // then cache video in a separate request.
+        cacheTimer = setTimeout(() => {
+          void downloadHymn(cacheVideo, 'audio')
+            .then(() => downloadHymn(cacheVideo, 'video'))
+            .then((videoUri) => addToLibrary({ ...cacheVideo, type: 'video', localUri: videoUri, downloadedAt: Date.now() }))
             .catch(() => undefined);
-        }, 250);
+        }, 8000);
       }
       if (!hasAudioFile && sourceUri?.startsWith('file://') !== true) {
         setStreamError(null);
@@ -165,7 +170,7 @@ export default function HymnPlayer() {
       // optional ranking hint and must not block the lyrics request.
       void loadLyrics(0);
     })();
-    return () => { active = false; };
+    return () => { active = false; if (cacheTimer) clearTimeout(cacheTimer); };
   }, [passedLocalUri, videoId]);
 
   useEffect(() => {
