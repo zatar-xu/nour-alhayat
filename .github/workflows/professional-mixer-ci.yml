@@ -63,6 +63,7 @@ jobs:
           cmake -S native/audio-core -B build/audio-core-external -G Ninja \
             -DNOUR_AUDIO_CORE_TESTS=ON -DNOUR_EXTERNAL_DSP_PROBE=ON \
             -DNOUR_EXTERNAL_DSP_RUNTIME=ON \
+            -DNOUR_ENABLE_EXPERIMENTAL_PROVIDER_DSP=OFF \
             -DNOUR_EXTERNAL_DSP_ROOT="${RUNNER_TEMP}/nour-realtime-dsp" \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build/audio-core-external --target nour_audio_core nour_external_dsp_probe --parallel 2

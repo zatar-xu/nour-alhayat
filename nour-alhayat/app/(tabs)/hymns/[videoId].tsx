@@ -148,12 +148,24 @@ export default function HymnPlayer() {
         // competed with the first audio stream, which looked like a 10-minute
         // loading screen. Wait for the player to settle, cache audio first,
         // then cache video in a separate request.
-        cacheTimer = setTimeout(() => {
-          void downloadHymn(cacheVideo, 'audio')
-            .then(() => downloadHymn(cacheVideo, 'video'))
-            .then((videoUri) => addToLibrary({ ...cacheVideo, type: 'video', localUri: videoUri, downloadedAt: Date.now() }))
-            .catch(() => undefined);
-        }, 8000);
+        const waitForPlaybackThenCache = () => {
+          if (!active) return;
+          const progress = TrackPlayer.getProgress();
+          // Never compete with first playback. The cache worker starts only
+          // after Media3 has actually advanced the audio clock, not merely
+          // after an arbitrary timeout.
+          if (!TrackPlayer.isPlaying() && progress.position < 1) {
+            cacheTimer = setTimeout(waitForPlaybackThenCache, 2500);
+            return;
+          }
+          cacheTimer = setTimeout(() => {
+            void downloadHymn(cacheVideo, 'audio')
+              .then(() => downloadHymn(cacheVideo, 'video'))
+              .then((videoUri) => addToLibrary({ ...cacheVideo, type: 'video', localUri: videoUri, downloadedAt: Date.now() }))
+              .catch(() => undefined);
+          }, 5000);
+        };
+        cacheTimer = setTimeout(waitForPlaybackThenCache, 2500);
       }
       if (!hasAudioFile && sourceUri?.startsWith('file://') !== true) {
         setStreamError(null);

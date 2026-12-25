@@ -62,6 +62,7 @@ if(NOUR_EXTERNAL_DSP_PROBE)
 endif()
 
 option(NOUR_EXTERNAL_DSP_RUNTIME "Enable fetched provider adapters in the native mixer" OFF)
+option(NOUR_ENABLE_EXPERIMENTAL_PROVIDER_DSP "Enable providers that require compiler/version-specific SIMD headers" OFF)
 if(NOUR_EXTERNAL_DSP_RUNTIME)
   if(NOT NOUR_EXTERNAL_DSP_ROOT OR NOT EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/daisysp/CMakeLists.txt")
     message(FATAL_ERROR "NOUR_EXTERNAL_DSP_ROOT/daisysp is required when NOUR_EXTERNAL_DSP_RUNTIME=ON")
@@ -94,11 +95,19 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
   target_sources(nour_audio_core PRIVATE ${NOUR_SOUNDTOUCH_SOURCES})
   target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/soundtouch/include")
   target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_SOUNDTOUCH=1)
-  if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/dsp/chowdsp_waveshapers/chowdsp_waveshapers.h")
+  # ChowDSP's current checkout requires its generated JUCE module include graph;
+  # enabling it with only the waveshaper directory produces BufferView/Power
+  # errors and can make the native build unusable. Keep the adapter in source
+  # for supported builds, but require an explicit opt-in until the provider is
+  # pinned with its complete module dependencies.
+  if(NOUR_ENABLE_EXPERIMENTAL_PROVIDER_DSP AND EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/dsp/chowdsp_waveshapers/chowdsp_waveshapers.h")
     target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/dsp")
     target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_CHOWDSP=1)
   endif()
-  if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include/kfr/all.hpp")
+  # KFR 7's SIMD headers currently fail on the GitHub runner compiler with
+  # non-constant alignas expressions. It is optional for the mixer; the native
+  # engine has a JUCE RMS path that is realtime-safe and portable.
+  if(NOUR_ENABLE_EXPERIMENTAL_PROVIDER_DSP AND EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include/kfr/all.hpp")
     # KFR 7.x uses C++20 concepts. Keep the project default at C++17 for JUCE,
     # but raise the native target only when the optional KFR adapter is enabled.
     target_compile_features(nour_audio_core PUBLIC cxx_std_20)
