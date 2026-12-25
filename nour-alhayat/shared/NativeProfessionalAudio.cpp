@@ -113,6 +113,46 @@ void NativeProfessionalAudio::setEqBandAdvanced(jsi::Runtime&, double sessionId,
   nour::audio::pcm_bridge::setParameters(parameters);
 }
 
+void NativeProfessionalAudio::setEqBandsAdvanced(jsi::Runtime&, double sessionId, std::string bands) {
+  std::lock_guard lock(mutex_);
+  auto* engine = findSession(sessionId);
+  if (engine == nullptr) throw std::invalid_argument("Unknown audio session");
+  auto parameters = engine->parameters();
+  std::stringstream stream(bands);
+  std::string encodedBand;
+  int index = 0;
+  while (std::getline(stream, encodedBand, ';') && index < static_cast<int>(parameters.eq.size())) {
+    std::stringstream fields(encodedBand);
+    std::string field;
+    std::array<float, 3> values{1000.0f, 0.0f, 0.707f};
+    int fieldIndex = 0;
+    int enabled = 0;
+    int filterType = 0;
+    while (std::getline(fields, field, ',') && fieldIndex < 5) {
+      try {
+        const auto value = std::stof(field);
+        if (fieldIndex < 3) {
+          if (std::isfinite(value)) values[static_cast<std::size_t>(fieldIndex)] = value;
+        } else if (fieldIndex == 3) {
+          enabled = value != 0.0f;
+        } else {
+          filterType = static_cast<int>(value);
+        }
+      } catch (...) {}
+      ++fieldIndex;
+    }
+    parameters.eq[static_cast<std::size_t>(index)] = {
+        std::clamp(values[0], 20.0f, 20000.0f),
+        std::clamp(values[1], -48.0f, 24.0f),
+        std::clamp(values[2], 0.1f, 20.0f),
+        enabled != 0,
+        std::clamp(filterType, 0, 6)};
+    ++index;
+  }
+  engine->setParameters(parameters);
+  nour::audio::pcm_bridge::setParameters(parameters);
+}
+
 void NativeProfessionalAudio::setDynamics(jsi::Runtime&, double sessionId, double thresholdDb,
                                           double ratio, double attackMs, double releaseMs) {
   std::lock_guard lock(mutex_);

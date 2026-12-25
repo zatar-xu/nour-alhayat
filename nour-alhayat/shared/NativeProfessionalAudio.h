@@ -26,6 +26,7 @@ class NativeProfessionalAudio final
                  double gainDb, double q, bool enabled);
   void setEqBandAdvanced(jsi::Runtime& rt, double sessionId, double bandIndex, double frequencyHz,
                          double gainDb, double q, bool enabled, double filterType);
+  void setEqBandsAdvanced(jsi::Runtime& rt, double sessionId, std::string bands);
   void setDynamics(jsi::Runtime& rt, double sessionId, double thresholdDb, double ratio,
                    double attackMs, double releaseMs);
   void setNoiseGate(jsi::Runtime& rt, double sessionId, bool enabled, double thresholdDb, double attackMs, double holdMs, double releaseMs, double rangeDb);

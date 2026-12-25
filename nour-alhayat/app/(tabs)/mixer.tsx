@@ -319,7 +319,7 @@ export default function MixerScreen() {
         session.setRoutingGraph(`input,subgroup,1,1;subgroup,master,1,0;input,fx,${sendGain},1;fx,master,${fxGain},0`);
         session.setAdvancedProcessing(advancedProcessing);
         session.setMastering(mastering.ceilingDb, mastering.releaseMs, mastering.bypass);
-        eq31.forEach((gain, index) => session.setEqBandAdvanced(index, EQ_FREQUENCIES[index], gain, 0.707, gain !== 0 || (eqFilterTypes[index] ?? 0) !== 0, eqFilterTypes[index] ?? 0));
+        session.setEqBandsAdvanced(eq31.map((gain, index) => ({ frequencyHz: EQ_FREQUENCIES[index], gainDb: gain, q: 0.707, enabled: gain !== 0 || (eqFilterTypes[index] ?? 0) !== 0, filterType: eqFilterTypes[index] ?? 0 })));
         session.setRouting(-60 + auxSend * 60, (auxReturn - 0.5) * 24, stereoWidth * 2);
         session.setRoutingAdvanced(0, -60 + auxSend * 60, (auxReturn - 0.5) * 24, auxSend);
       } catch {
