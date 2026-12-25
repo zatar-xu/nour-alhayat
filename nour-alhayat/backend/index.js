@@ -120,6 +120,9 @@ async function writePersistent(kind, key, value) {
   await fs.promises.writeFile(temp, JSON.stringify(value), 'utf8');
   await fs.promises.rename(temp, target);
 }
+async function removePersistent(kind, key) {
+  try { await fs.promises.rm(path.join(metadataCacheDir, `${kind}-${persistentKey(key)}.json`), { force: true }); } catch { /* cache cleanup is best effort */ }
+}
 
 function formatFor(type) {
   return type === 'audio'
@@ -638,6 +641,16 @@ const sharedLyricsRequest = createSharedLyricsRequest({ negativeTtlMs: NEGATIVE_
 // exact video metadata to find the source lyrics.
 const lyricVideoMetadata = new Map();
 
+function isUsableCaptionLyrics(value) {
+  const lines = Array.isArray(value?.lines) ? value.lines : [];
+  const plain = String(value?.plainLyrics || lines.map((line) => line?.text || '').join('\n')).trim();
+  // A caption track containing only the title/credits is metadata, not lyrics.
+  // Require multiple lyric lines before accepting or persisting it.
+  if (lines.length < 2 || plain.length < 40) return false;
+  if (lines.length <= 3 && /(?:قناة|فريق|مديح|ترنيم|توزيع|عيد الميلاد المجيد|channel|team)/iu.test(plain)) return false;
+  return true;
+}
+
 async function fetchTimed(url, init, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -649,7 +662,8 @@ async function resolveCaptionLyrics(videoId, title = '') {
   // Version the lyric cache after tightening source validation; this prevents
   // an earlier catalog-page false positive from surviving a deployment.
   const cachedLyrics = await readPersistent('captions-v3', videoId);
-  if (cachedLyrics?.lines?.length) return cachedLyrics;
+  if (cachedLyrics?.lines?.length && isUsableCaptionLyrics(cachedLyrics)) return cachedLyrics;
+  if (cachedLyrics?.lines?.length) await removePersistent('captions-v3', videoId);
   const url = `https://www.youtube.com/watch?v=${videoId}`;
   try {
     const youtubeSource = await Promise.race([
@@ -663,7 +677,8 @@ async function resolveCaptionLyrics(videoId, title = '') {
       const captionResponse = await fetchTimed(youtubeSource.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
       if (captionResponse.ok) {
         const lines = parseVtt(await captionResponse.text());
-        if (lines.length) return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
+        const candidate = { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
+        if (isUsableCaptionLyrics(candidate)) return candidate;
       }
     }
     const descriptionLyrics = extractDescriptionLyrics(youtubeSource?.description, title);
@@ -676,7 +691,8 @@ async function resolveCaptionLyrics(videoId, title = '') {
       const captionResponse = await fetchTimed(track.url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/vtt,*/*' } }, CAPTION_TIMEOUT_MS);
       if (captionResponse.ok) {
         const lines = parseVtt(await captionResponse.text());
-        if (lines.length) return { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
+        const candidate = { source: 'youtube', synced: true, wordSynced: false, instrumental: false, lines, plainLyrics: lines.map((line) => line.text).join(' ') };
+        if (isUsableCaptionLyrics(candidate)) return candidate;
       }
     }
   } catch (subtitleError) { console.warn('yt-dlp captions failed:', subtitleError.message); }
