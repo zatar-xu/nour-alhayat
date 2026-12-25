@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <mutex>
 #include <vector>
@@ -243,7 +244,7 @@ class MixerEngine final {
   [[nodiscard]] float sideRms() const noexcept { return sideRms_; }
   [[nodiscard]] float lastProcessMs() const noexcept { return lastProcessMs_; }
   [[nodiscard]] float maxProcessMs() const noexcept { return maxProcessMs_; }
-  [[nodiscard]] std::uint64_t bufferUnderruns() const noexcept { return bufferUnderruns_; }
+  [[nodiscard]] std::uint64_t bufferUnderruns() const noexcept { return bufferUnderruns_.load(std::memory_order_relaxed); }
   [[nodiscard]] const std::vector<float>& spectrogram() const noexcept { return spectrogram_; }
   [[nodiscard]] const std::array<float, 256>& waveform() const noexcept { return waveform_; }
   [[nodiscard]] const std::array<std::array<float, 2>, 128>& vectorscope() const noexcept { return vectorscope_; }
@@ -323,7 +324,7 @@ class MixerEngine final {
   float sideRms_ = 0.0f;
   float lastProcessMs_ = 0.0f;
   float maxProcessMs_ = 0.0f;
-  std::uint64_t bufferUnderruns_ = 0;
+  std::atomic<std::uint64_t> bufferUnderruns_{0};
   DaisyLimiterAdapter daisyLimiter_{};
   ChowSoftClipAdapter chowSoftClip_{};
   KfrRmsAdapter kfrRms_{};
@@ -338,8 +339,8 @@ class MixerEngine final {
   std::array<float, 256> waveform_{};
   std::array<std::array<float, 2>, 128> vectorscope_{};
   // UI/TurboModule parameter writes and the realtime callback can run on
-  // different threads. Protect the complete DSP graph update so a slider
-  // cannot mutate JUCE filters while process() is traversing them.
+  // different threads. Writers take this lock while rebuilding the graph.
+  // The realtime callback uses try_lock and never waits on the UI thread.
   mutable std::mutex parameterMutex_;
 };
 

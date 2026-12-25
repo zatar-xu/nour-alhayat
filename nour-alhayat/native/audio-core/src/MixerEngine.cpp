@@ -150,7 +150,7 @@ void MixerEngine::reset() noexcept {
   sideRms_ = 0.0f;
   lastProcessMs_ = 0.0f;
   maxProcessMs_ = 0.0f;
-  bufferUnderruns_ = 0;
+  bufferUnderruns_.store(0, std::memory_order_relaxed);
   for (auto& filter : filters_) filter.reset();
 }
 
@@ -344,7 +344,13 @@ void MixerEngine::updateFilters() {
 }
 
 void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
-  std::lock_guard<std::mutex> lock(parameterMutex_);
+  std::unique_lock<std::mutex> lock(parameterMutex_, std::try_to_lock);
+  // Never block the realtime callback behind a UI parameter update. Keeping
+  // the last valid block is preferable to a priority inversion/ANR/crash.
+  if (!lock.owns_lock()) {
+    bufferUnderruns_.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
   if (parameters_.bypass || buffer.getNumSamples() == 0) return;
   const auto processStart = juce::Time::getHighResolutionTicks();
   const auto numChannels = std::min(buffer.getNumChannels(), channels_);
@@ -1004,7 +1010,7 @@ void MixerEngine::process(juce::AudioBuffer<float>& buffer) noexcept {
   lastProcessMs_ = elapsedMs;
   maxProcessMs_ = std::max(maxProcessMs_, elapsedMs);
   const auto budgetMs = 1000.0 * static_cast<double>(buffer.getNumSamples()) / sampleRate_;
-  if (elapsedMs > budgetMs) ++bufferUnderruns_;
+  if (elapsedMs > budgetMs) bufferUnderruns_.fetch_add(1, std::memory_order_relaxed);
 }
 
 }  // namespace nour::audio
