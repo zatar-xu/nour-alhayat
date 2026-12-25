@@ -284,26 +284,41 @@ export default function MixerScreen() {
   useEffect(() => {
     const signature = JSON.stringify([liveMixer.master, liveMixer.echo, liveMixer.delay, liveMixer.bass, liveMixer.mid, liveMixer.treble, fx.reverb, fx.compressor, fx.eq, eq31, noiseGate, expander, dynamicEq, multibandCompressor, deEsser, transientShaper, restoration, humRemoval, voiceProcessing, sidechain, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth, studioReverbMode]);
     if (signature === lastProfessionalSignature.current) return;
-    lastProfessionalSignature.current = signature;
-    professionalSession.current?.apply(liveMixer, fx, studioReverbMode);
-    professionalSession.current?.setNoiseGate(noiseGate);
-    professionalSession.current?.setExpander(expander);
-    professionalSession.current?.setDynamicEq(dynamicEq);
-    professionalSession.current?.setMultibandCompressor(multibandCompressor);
-    professionalSession.current?.setDeEsser(deEsser);
-    professionalSession.current?.setTransientShaper(transientShaper);
-    professionalSession.current?.setRestoration(restoration);
-    professionalSession.current?.setHumRemoval(humRemoval.enabled, humRemoval.frequencyHz, humRemoval.q);
-    professionalSession.current?.setVoiceProcessing(voiceProcessing);
-    professionalSession.current?.setSidechain(sidechain);
-    const fxGain = Math.max(0, Math.min(4, auxReturn * 2));
-    const sendGain = Math.max(0, Math.min(4, auxSend * 2));
-    professionalSession.current?.setRoutingGraph(`input,subgroup,1,1;subgroup,master,1,0;input,fx,${sendGain},1;fx,master,${fxGain},0`);
-    professionalSession.current?.setAdvancedProcessing(advancedProcessing);
-    professionalSession.current?.setMastering(mastering.ceilingDb, mastering.releaseMs, mastering.bypass);
-    eq31.forEach((gain, index) => professionalSession.current?.setEqBandAdvanced(index, EQ_FREQUENCIES[index], gain, 0.707, gain !== 0, 0));
-    professionalSession.current?.setRouting(-60 + auxSend * 60, (auxReturn - 0.5) * 24, stereoWidth * 2);
-    professionalSession.current?.setRoutingAdvanced(0, -60 + auxSend * 60, (auxReturn - 0.5) * 24, auxSend);
+    // Native JUCE setters rebuild filters and routing state. Sending one native
+    // call per gesture frame made a slider flood the bridge and could terminate
+    // Android while the audio callback was processing the previous update.
+    // Coalesce all controls into one transaction after the gesture settles.
+    const timer = setTimeout(() => {
+      lastProfessionalSignature.current = signature;
+      const session = professionalSession.current;
+      if (!session) return;
+      try {
+        session.apply(liveMixer, fx, studioReverbMode);
+        session.setNoiseGate(noiseGate);
+        session.setExpander(expander);
+        session.setDynamicEq(dynamicEq);
+        session.setMultibandCompressor(multibandCompressor);
+        session.setDeEsser(deEsser);
+        session.setTransientShaper(transientShaper);
+        session.setRestoration(restoration);
+        session.setHumRemoval(humRemoval.enabled, humRemoval.frequencyHz, humRemoval.q);
+        session.setVoiceProcessing(voiceProcessing);
+        session.setSidechain(sidechain);
+        const fxGain = Math.max(0, Math.min(4, auxReturn * 2));
+        const sendGain = Math.max(0, Math.min(4, auxSend * 2));
+        session.setRoutingGraph(`input,subgroup,1,1;subgroup,master,1,0;input,fx,${sendGain},1;fx,master,${fxGain},0`);
+        session.setAdvancedProcessing(advancedProcessing);
+        session.setMastering(mastering.ceilingDb, mastering.releaseMs, mastering.bypass);
+        eq31.forEach((gain, index) => session.setEqBandAdvanced(index, EQ_FREQUENCIES[index], gain, 0.707, gain !== 0, 0));
+        session.setRouting(-60 + auxSend * 60, (auxReturn - 0.5) * 24, stereoWidth * 2);
+        session.setRoutingAdvanced(0, -60 + auxSend * 60, (auxReturn - 0.5) * 24, auxSend);
+      } catch {
+        // A native session can disappear during Android audio-route changes;
+        // keep the JS screen alive and let the next state transaction retry.
+        lastProfessionalSignature.current = '';
+      }
+    }, 120);
+    return () => clearTimeout(timer);
   }, [liveMixer, fx, eq31, noiseGate, expander, dynamicEq, multibandCompressor, deEsser, transientShaper, restoration, humRemoval, voiceProcessing, sidechain, advancedProcessing, mastering, auxSend, auxReturn, stereoWidth, studioReverbMode]);
 
   useEffect(() => {
