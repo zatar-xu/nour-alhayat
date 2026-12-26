@@ -96,7 +96,9 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
   target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_SOUNDTOUCH=1)
   # Use the complete ChowDSP module graph so BufferView/Power helpers are available.
   if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/dsp/chowdsp_waveshapers/chowdsp_waveshapers.h")
-    target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/dsp")
+    target_include_directories(nour_audio_core PUBLIC
+      "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/dsp"
+      "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/common")
     target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_CHOWDSP=1)
   endif()
   # KFR is compiled from the pinned release fetched by CI.
