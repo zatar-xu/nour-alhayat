@@ -22,6 +22,7 @@ import { exportMixerPreset } from '@/services/mixer/presetTransfer';
 import { evaluateAutomation, loadAutomation, saveAutomation, type AutomationLane } from '@/services/mixer/automation';
 import AutomationPanel from '@/components/mixer/AutomationPanel';
 import ProStudioPanel from '@/components/mixer/ProStudioPanel';
+import SidecarUniversalMixer from '@/components/mixer/SidecarUniversalMixer';
 import { getProStudioPreset, type ProStudioPreset } from '@/services/mixer/proStudioPresets';
 import type { DownloadedHymn } from '@/types/hymn';
 
@@ -89,10 +90,11 @@ function EqCurve({ values, filterTypes, onChange, onFilterType }: { values: numb
   const gesture = Gesture.Pan().onBegin((event) => { runOnJS(updateFromPoint)(event.x, event.y); }).onUpdate((event) => { runOnJS(updateFromPoint)(event.x, event.y); });
   return <View style={{ gap: 8 }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' }}><AppText variant="caption" color="secondary">31-BAND PARAMETRIC EQ • DRAG POINTS</AppText><View style={{ flexDirection: 'row-reverse', gap: 6 }}><Pressable accessibilityRole="button" accessibilityLabel="تكبير منحنى EQ" onPress={() => setZoom((value) => Math.min(2, value + 0.25))}><AppText variant="caption">＋</AppText></Pressable><Pressable accessibilityRole="button" accessibilityLabel="تصغير منحنى EQ" onPress={() => setZoom((value) => Math.max(1, value - 0.25))}><AppText variant="caption">－</AppText></Pressable></View></View><ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ paddingBottom: 4 }}><GestureDetector gesture={gesture}><View style={{ width, height, backgroundColor: '#0B0E13', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#334155' }}>{[-24, -12, 0, 12, 24].map((db) => <View key={db} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: `${((24 - db) / 48) * 100}%`, borderTopWidth: db === 0 ? 2 : 1, borderColor: db === 0 ? '#64748B' : '#1E293B' }} />)}{values.map((gain, index) => <Pressable key={index} accessibilityRole="button" accessibilityLabel={`EQ band ${index + 1}`} onPress={() => setSelectedBand(index)} style={{ position: 'absolute', left: `${(index / 30) * 100}%`, top: `${((24 - gain) / 48) * 100}%`, width: index === selectedBand ? 14 : 8, height: index === selectedBand ? 14 : 8, marginLeft: index === selectedBand ? -7 : -4, marginTop: index === selectedBand ? -7 : -4, borderRadius: 8, backgroundColor: gain === 0 ? '#38BDF8' : '#FBBF24', borderWidth: 1, borderColor: theme.colors.surface }} />)}</View></GestureDetector></ScrollView><View style={{ padding: 10, borderRadius: 12, backgroundColor: '#111827', borderWidth: 1, borderColor: '#334155', gap: 8 }}><View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between' }}><AppText variant="caption" style={{ color: '#FBBF24' }}>BAND {selectedBand + 1} • {EQ_FREQUENCIES[selectedBand]} Hz</AppText><AppText variant="caption" color="tertiary">{values[selectedBand].toFixed(1)} dB • Q 0.707</AppText></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row-reverse', gap: 6 }}>{EQ_FILTER_TYPES.map(([type, label]) => <Pressable key={type} accessibilityRole="button" accessibilityState={{ selected: (filterTypes[selectedBand] ?? 0) === type }} onPress={() => onFilterType(selectedBand, type)} style={{ paddingHorizontal: 10, minHeight: 34, borderRadius: 8, justifyContent: 'center', backgroundColor: (filterTypes[selectedBand] ?? 0) === type ? '#D7A84E' : '#202938' }}><AppText variant="caption" style={{ color: (filterTypes[selectedBand] ?? 0) === type ? '#111827' : '#C7D2E0', fontSize: 10 }}>{label}</AppText></Pressable>)}</ScrollView></View></View>;
 }
-type MixerWorkspace = 'studio' | 'console' | 'effects' | 'mastering' | 'analyzer' | 'routing' | 'transport';
+type MixerWorkspace = 'sidecar' | 'studio' | 'console' | 'effects' | 'mastering' | 'analyzer' | 'routing' | 'transport';
 
-const WORKSPACE_ORDER: MixerWorkspace[] = ['studio', 'console', 'effects', 'mastering', 'analyzer', 'routing', 'transport'];
+const WORKSPACE_ORDER: MixerWorkspace[] = ['sidecar', 'studio', 'console', 'effects', 'mastering', 'analyzer', 'routing', 'transport'];
 const WORKSPACE_META: Record<MixerWorkspace, { title: string; subtitle: string; icon: keyof typeof Ionicons.glyphMap; accent: string }> = {
+  sidecar: { title: 'UNIVERSAL MIXER', subtitle: 'Sidecar-style console • layers • inspector • routing', icon: 'grid-outline', accent: '#72AAFF' },
   studio: { title: 'PRO STUDIO', subtitle: 'Presets • Scenes • Processing modes', icon: 'radio-outline', accent: '#A78BFA' },
   console: { title: 'MIXING CONSOLE', subtitle: 'Channels • Faders • Metering • A/B decks', icon: 'albums-outline', accent: '#D7A84E' },
   effects: { title: 'EFFECTS & DYNAMICS', subtitle: 'EQ • Gate • Compression • Restoration', icon: 'options-outline', accent: '#38BDF8' },
@@ -123,6 +125,7 @@ function RoutingGraph() {
 function WorkspaceTabs({ active, onSelect }: { active: MixerWorkspace; onSelect: (workspace: MixerWorkspace) => void }) {
   const { theme } = useTheme();
   const tabs: Array<[MixerWorkspace, string, keyof typeof Ionicons.glyphMap]> = [
+    ['sidecar', 'Universal', 'grid-outline'],
     ['studio', 'Pro Studio', 'radio-outline'],
     ['console', 'Console', 'albums-outline'],
     ['effects', 'FX Rack', 'options-outline'],
@@ -192,7 +195,7 @@ export default function MixerScreen() {
   const [sidechain, setSidechain] = useState(defaultSidechain);
   const [mastering, setMastering] = useState(defaultMastering);
   const [advancedProcessing, setAdvancedProcessing] = useState(defaultAdvancedProcessing);
-  const [workspace, setWorkspace] = useState<MixerWorkspace>('console');
+  const [workspace, setWorkspace] = useState<MixerWorkspace>('sidecar');
   const [selectedChannel, setSelectedChannel] = useState(0);
   const [proPresetId, setProPresetId] = useState('vocal');
   const [studioReverbMode, setStudioReverbMode] = useState(0);
@@ -486,6 +489,7 @@ export default function MixerScreen() {
   return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: 120 }} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <WorkspaceTabs active={workspace} onSelect={focusWorkspace} />
     <WorkspaceHeader active={workspace} onPrevious={() => cycleWorkspace(-1)} onNext={() => cycleWorkspace(1)} />
+    {workspace === 'sidecar' && <SidecarUniversalMixer state={liveMixer} meter={liveMeter} volume={volume} selectedChannel={selectedChannel} onSelectChannel={setSelectedChannel} onPatch={patchLiveMixer} onVolume={updateVolume} />}
     {workspace === 'studio' && <View onLayout={rememberSection('studio')} style={{ marginTop: 16, padding: 16, borderRadius: 20, backgroundColor: '#111827', borderWidth: 1, borderColor: '#475569' }}><ProStudioPanel selectedId={proPresetId} onSelect={applyProStudioPreset} modules={proModules} onToggle={toggleProModule} /></View>}
     <View style={{ display: workspace === 'console' ? 'flex' : 'none' }}>
     <View style={{ display: workspace === 'console' ? 'flex' : 'none', flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' }}><View><AppText variant="display">MUSIC MIXER</AppText><AppText variant="caption" color="secondary">PLAYBACK CONSOLE • MASTER • MONITOR</AppText></View><View accessibilityLabel="شعار الميكسر" style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="musical-notes" size={25} color="#FFF" /></View></View>
