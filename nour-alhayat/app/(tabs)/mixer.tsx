@@ -239,6 +239,12 @@ export default function MixerScreen() {
   const [stereoWidth, setStereoWidth] = useState(0.5);
   const professionalSession = useRef<ProfessionalMixerSession | null>(null);
   const lastProfessionalSignature = useRef('');
+  // TrackPlayer serializes volume changes through the Media3 controller. A
+  // pan gesture can emit hundreds of updates; enqueueing all of them was the
+  // direct cause of the Android crash when the MASTER fader was moved.
+  const pendingVolume = useRef<number | null>(null);
+  const volumeFlushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const volumePersistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const compact = width < 520;
 
   useEffect(() => {
@@ -288,7 +294,14 @@ export default function MixerScreen() {
         setLiveMixer(getMixerState());
       } catch { /* player may not have a track yet */ }
     }, 250);
-    return () => { clearInterval(timer); professionalSession.current = null; };
+    return () => {
+      clearInterval(timer);
+      if (volumeFlushTimer.current) clearTimeout(volumeFlushTimer.current);
+      if (volumePersistTimer.current) clearTimeout(volumePersistTimer.current);
+      volumeFlushTimer.current = null;
+      volumePersistTimer.current = null;
+      professionalSession.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -359,7 +372,24 @@ export default function MixerScreen() {
   const armLiveMixer = async () => { try { await startMixer(); setLiveMixer(getMixerState()); setLiveMeter(getMixerMeter()); } catch (error) { Alert.alert('تعذر تشغيل الميكسر', error instanceof Error ? error.message : 'تعذر الوصول إلى مدخل الصوت'); } };
   const disarmLiveMixer = async () => { try { await stopMixer(); setLiveMeter(getMixerMeter()); } catch (error) { Alert.alert('تعذر إيقاف التسجيل', error instanceof Error ? error.message : 'تعذر إنهاء جلسة الميكسر'); } };
 
-  const updateVolume = (value: number) => { const next = clamp(value); setVolume(next); void AsyncStorage.setItem(VOLUME_KEY, String(next)); try { TrackPlayer.setVolume(next); } catch { /* no active player */ } };
+  const updateVolume = (value: number) => {
+    const next = clamp(value);
+    setVolume(next);
+    pendingVolume.current = next;
+    if (!volumeFlushTimer.current) {
+      volumeFlushTimer.current = setTimeout(() => {
+        volumeFlushTimer.current = null;
+        const current = pendingVolume.current;
+        if (current == null) return;
+        try { TrackPlayer.setVolume(current); } catch { /* player may not be initialized */ }
+      }, 45);
+    }
+    if (volumePersistTimer.current) clearTimeout(volumePersistTimer.current);
+    volumePersistTimer.current = setTimeout(() => {
+      volumePersistTimer.current = null;
+      void AsyncStorage.setItem(VOLUME_KEY, String(next));
+    }, 300);
+  };
   const updateSpeed = (value: number) => { const next = 0.5 + value * 1.5; setSpeed(next); void AsyncStorage.setItem(SPEED_KEY, String(next)); try { TrackPlayer.setPlaybackSpeed(next); } catch { /* no active player */ } };
   const togglePlay = () => { try { if (playing) TrackPlayer.pause(); else TrackPlayer.play(); setPlaying(!playing); } catch { /* no active player */ } };
   const seek = (seconds: number) => { try { TrackPlayer.seekBy(seconds); } catch { /* no active player */ } };
