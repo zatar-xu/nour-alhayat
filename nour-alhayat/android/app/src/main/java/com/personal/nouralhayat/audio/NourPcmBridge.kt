@@ -11,4 +11,7 @@ object NourPcmBridge {
 
   @JvmStatic
   external fun processPcmFloat(buffer: ByteBuffer, bytes: Int, channels: Int, sampleRate: Int): Boolean
+
+  @JvmStatic
+  external fun configurePcm(channels: Int, sampleRate: Int)
 }

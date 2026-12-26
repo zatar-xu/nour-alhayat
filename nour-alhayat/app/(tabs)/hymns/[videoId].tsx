@@ -9,7 +9,7 @@ import Video, { VideoRef } from 'react-native-video';
 import { AppText } from '@/components/ui/AppText';
 import { IconButton } from '@/components/ui/IconButton';
 import { useTheme } from '@/providers/ThemeProvider';
-import { downloadHymn, downloadHymnMedia, getHymnProxyStreamUrl, getHymnStreamUrl, getHymnVideoDirectStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
+import { downloadHymn, downloadHymnMedia, getHymnProxyStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
 import { addToLibrary } from '@/services/storage/hymnsLibrary';
 import { addHymnToQueue, getHymnQueue, isHymnLiked, toggleHymnLiked } from '@/services/storage/hymnPreferences';
 import { addHymnToPlaylist, getHymnPlaylists } from '@/services/storage/hymnPlaylists';
@@ -124,12 +124,6 @@ export default function HymnPlayer() {
         setLiked(likedNow);
         setQueued(queueNow.some((item) => item.videoId === videoId));
         setNavigationItems(navigation?.items ?? []);
-        const nextItem = navigation?.items?.find((item) => item.videoId !== videoId);
-        if (nextItem) {
-          void getHymnStreamUrl(nextItem.videoId)
-            .then(() => TrackPlayer.preload({ mediaId: nextItem.videoId, url: getHymnProxyStreamUrl(nextItem.videoId, 'audio'), title: nextItem.title, artist: 'MyBible' }))
-            .catch(() => undefined);
-        }
       }
       const [hasVideoFile, hasAudioFile, savedPosition, savedVisualMode] = await Promise.all([isHymnDownloaded(videoId, 'video'), isHymnDownloaded(videoId, 'audio'), loadHymnPlaybackPosition(videoId), AsyncStorage.getItem(`${VISUAL_MODE_PREFIX}${videoId}`)]);
       if (!active) return;
@@ -174,9 +168,6 @@ export default function HymnPlayer() {
         // for metadata extraction before mounting the player.
         const proxyUri = getHymnProxyStreamUrl(videoId, 'audio');
         if (active) setSourceUri(proxyUri);
-        // Warm the signed URL cache without replacing the mounted proxy. A
-        // late URL swap tears down TrackPlayer and causes an audible gap.
-        void getHymnStreamUrl(videoId).catch(() => undefined);
       }
       // Start caption lookup as soon as the player opens; duration is only an
       // optional ranking hint and must not block the lyrics request.
@@ -200,9 +191,6 @@ export default function HymnPlayer() {
     // background optimization and no longer delays the first frame.
     const proxyUrl = getHymnProxyStreamUrl(videoId, 'video');
     setVisualUri(proxyUrl);
-    void getHymnVideoDirectStreamUrl(videoId).then((directUrl) => {
-      if (active && directUrl.startsWith('http')) setVisualUri(directUrl);
-    }).catch(() => undefined);
     return () => { active = false; };
   }, [passedLocalUri, videoId, visualMode]);
 

@@ -17,7 +17,7 @@
 #include "SoundTouch.h"
 #endif
 #if defined(NOUR_HAS_CHOWDSP)
-#include "chowdsp_waveshapers/Waveshapers/chowdsp_SoftClipper.h"
+#include "chowdsp_waveshapers/chowdsp_waveshapers.h"
 #endif
 #if defined(NOUR_HAS_KFR)
 #include <kfr/all.hpp>
@@ -85,8 +85,7 @@ class ChowSoftClipAdapter final {
   bool ready_ = false;
 };
 
-// KFR is used for the realtime RMS reduction. The vector is reserved during
-// prepare(), so the audio callback does not allocate.
+// KFR uses fixed storage prepared before playback; process only takes a view.
 class KfrRmsAdapter final {
  public:
   void prepare(int maximumBlockSize) noexcept;

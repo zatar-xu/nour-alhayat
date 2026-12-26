@@ -20,7 +20,8 @@ clone_ref chowdsp-utils https://github.com/Chowdhury-DSP/chowdsp_utils.git maste
 clone_ref miniaudio https://github.com/mackron/miniaudio.git master
 clone_ref rnnoise https://github.com/xiph/rnnoise.git main
 clone_ref soundtouch https://github.com/RPCS3/soundtouch.git master
-clone_ref kfr https://github.com/kfrlib/kfr.git main
+# Pin a released KFR tree; moving main has compiler-dependent SIMD changes.
+clone_ref kfr https://github.com/kfrlib/kfr.git 7.3.0
 clone_ref faust https://github.com/grame-cncm/faust.git master-dev
 clone_ref lsp-dsp-units https://github.com/lsp-plugins/lsp-dsp-units.git master
 clone_ref lsp-common-lib https://github.com/lsp-plugins/lsp-common-lib.git master

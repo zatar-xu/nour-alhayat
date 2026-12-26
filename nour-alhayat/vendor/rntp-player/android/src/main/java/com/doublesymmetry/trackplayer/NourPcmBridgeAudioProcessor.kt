@@ -19,6 +19,10 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
     Class.forName("com.personal.nouralhayat.audio.NourPcmBridge")
       .getMethod("processPcmFloat", ByteBuffer::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
   }.getOrNull()
+  private val appConfigure = runCatching {
+    Class.forName("com.personal.nouralhayat.audio.NourPcmBridge").getMethod(
+      "configurePcm", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+  }.getOrNull()
   private val appBridgeTarget = runCatching { Class.forName("com.personal.nouralhayat.audio.NourPcmBridge").getField("INSTANCE").get(null) }.getOrNull()
 
   override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -27,6 +31,9 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
       return format
     }
     format = inputAudioFormat
+    appConfigure?.let { method -> appBridgeTarget?.let { target ->
+      runCatching { method.invoke(target, inputAudioFormat.channelCount, inputAudioFormat.sampleRate) }
+    } }
     return inputAudioFormat
   }
 

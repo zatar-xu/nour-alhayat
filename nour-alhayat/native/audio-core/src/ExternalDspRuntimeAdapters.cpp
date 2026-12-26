@@ -150,9 +150,7 @@ float KfrRmsAdapter::process(const juce::AudioBuffer<float>& buffer) noexcept {
       sum += buffer.getSample(channel, i);
     samples_[static_cast<std::size_t>(i)] = sum / static_cast<float>(buffer.getNumChannels());
   }
-  samples_.resize(static_cast<std::size_t>(count));
-  const auto energy = kfr::sumsqr(samples_);
-  samples_.resize(static_cast<std::size_t>(maximumBlockSize_));
+  const auto energy = kfr::sumsqr(samples_.slice(0, static_cast<std::size_t>(count)));
   return std::sqrt(std::max(0.0f, energy / static_cast<float>(count)));
 #else
   (void)buffer;
