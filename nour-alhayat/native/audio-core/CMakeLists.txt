@@ -99,14 +99,22 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
     target_include_directories(nour_audio_core PUBLIC
       "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/dsp"
       "${NOUR_EXTERNAL_DSP_ROOT}/chowdsp-utils/modules/common")
-    target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_CHOWDSP=1)
+    target_compile_definitions(nour_audio_core PUBLIC
+      NOUR_HAS_CHOWDSP=1
+      JUCE_MODULE_AVAILABLE_chowdsp_buffers=1)
   endif()
   # KFR is compiled from the pinned release fetched by CI.
   if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include/kfr/all.hpp")
     # KFR 7.3 is a released, reproducible provider and requires C++20.
     target_compile_features(nour_audio_core PUBLIC cxx_std_20)
     target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include")
-    target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_KFR=1)
+    # KFR is header-only. Force its portable backend for the CI compiler and
+    # Android cross builds; the adapter remains active, without target-SIMD
+    # alignas assumptions that are not valid across those toolchains.
+    target_compile_definitions(nour_audio_core PUBLIC
+      NOUR_HAS_KFR=1
+      KFR_FORCE_GENERIC_CPU=1
+      CMT_FORCE_NON_CLANG=1)
   endif()
   if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-dsp-units/include/lsp-plug.in/dsp-units/util/Depopper.h"
      AND EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-common-lib/include/lsp-plug.in/common/types.h"
