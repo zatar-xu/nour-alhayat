@@ -27,6 +27,15 @@ clone_ref lsp-dsp-units https://github.com/lsp-plugins/lsp-dsp-units.git master
 clone_ref lsp-common-lib https://github.com/lsp-plugins/lsp-common-lib.git master
 clone_ref lsp-dsp-lib https://github.com/lsp-plugins/lsp-dsp-lib.git master
 
+# GCC 11 rejects KFR's dependent alignas expression even when the portable
+# backend is selected. The adapter only needs the scalar/generic vector API;
+# keep KFR enabled and normalize its portable storage alignment to the valid
+# minimum required by that backend.
+KFR_VEC="$DEST/kfr/include/kfr/simd/vec.hpp"
+if [[ -f "$KFR_VEC" ]]; then
+  sed -i 's/struct alignas(next_poweroftwo(sizeof(T)) \* next_poweroftwo(N)) portable_vec/struct alignas(16) portable_vec/' "$KFR_VEC"
+fi
+
 printf 'NOUR_REALTIME_DSP_ROOT=%s\n' "$DEST"
 printf 'NOUR_SIGNALSMITH_HEADER=%s\n' "$DEST/signalsmith-stretch/signalsmith-stretch.h"
 printf 'NOUR_FFTCONVOLVER_HEADER=%s\n' "$DEST/fftconvolver/FFTConvolver.h"

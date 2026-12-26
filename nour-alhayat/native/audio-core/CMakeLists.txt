@@ -114,6 +114,7 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
     target_compile_definitions(nour_audio_core PUBLIC
       NOUR_HAS_KFR=1
       KFR_FORCE_GENERIC_CPU=1
+      KFR_ARCH_NAME=generic
       CMT_FORCE_NON_CLANG=1)
   endif()
   if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-dsp-units/include/lsp-plug.in/dsp-units/util/Depopper.h"
