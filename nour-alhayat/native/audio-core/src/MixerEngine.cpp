@@ -154,6 +154,21 @@ void MixerEngine::reset() noexcept {
   for (auto& filter : filters_) filter.reset();
 }
 
+void MixerEngine::beginParameterBatch() noexcept {
+  std::lock_guard<std::mutex> lock(parameterMutex_);
+  ++parameterBatchDepth_;
+}
+
+void MixerEngine::endParameterBatch() noexcept {
+  std::lock_guard<std::mutex> lock(parameterMutex_);
+  if (parameterBatchDepth_ == 0) return;
+  --parameterBatchDepth_;
+  if (parameterBatchDepth_ == 0) {
+    updateDynamicsFilters();
+    updateFilters();
+  }
+}
+
 void MixerEngine::setParameters(const MixerParameters& incoming) {
   std::lock_guard<std::mutex> lock(parameterMutex_);
   parameters_ = incoming;
@@ -290,8 +305,10 @@ void MixerEngine::setParameters(const MixerParameters& incoming) {
     multibandCompressors_[band].setAttack(parameters_.multibandCompressor.attackMs);
     multibandCompressors_[band].setRelease(parameters_.multibandCompressor.releaseMs);
   }
-  updateDynamicsFilters();
-  updateFilters();
+  if (parameterBatchDepth_ == 0) {
+    updateDynamicsFilters();
+    updateFilters();
+  }
 }
 
 void MixerEngine::updateDynamicsFilters() {

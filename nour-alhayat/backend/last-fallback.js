@@ -63,10 +63,14 @@ async function pytubefixResolve(url, type) {
 }
 
 async function resolveLastFallback(url, type) {
+  const withTimeout = (promise, timeoutMs, name) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${name} timeout`)), timeoutMs)),
+  ]);
   const attempts = [
-    ['youtube.js', () => youtubeJsResolve(url, type)],
-    ['@distube/ytdl-core', () => distubeResolve(url, type)],
-    ['pytubefix', () => pytubefixResolve(url, type)],
+    ['youtube.js', () => withTimeout(youtubeJsResolve(url, type), 10000, 'youtube.js')],
+    ['@distube/ytdl-core', () => withTimeout(distubeResolve(url, type), 10000, '@distube/ytdl-core')],
+    ['pytubefix', () => withTimeout(pytubefixResolve(url, type), 10000, 'pytubefix')],
   ];
   const results = attempts.map(([name, attempt]) => attempt()
     .then((mediaUrl) => ({ mediaUrl, provider: name }))

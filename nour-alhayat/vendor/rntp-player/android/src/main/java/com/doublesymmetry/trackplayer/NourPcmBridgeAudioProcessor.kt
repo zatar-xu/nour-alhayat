@@ -9,6 +9,8 @@ import java.nio.ByteOrder
 internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   private var format = AudioProcessor.AudioFormat.NOT_SET
   private var output = EMPTY_BUFFER
+  private var work = EMPTY_BUFFER
+  private var recycled = EMPTY_BUFFER
   private var inputEnded = false
   private var previousSample = 0
   private val appBridge16 = runCatching {
@@ -31,6 +33,11 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
       return format
     }
     format = inputAudioFormat
+    val bytesPerSample = if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+    val capacity = (8192 * inputAudioFormat.channelCount * bytesPerSample).coerceAtLeast(4096)
+    output = ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder()).also { it.limit(0) }
+    work = ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder()).also { it.limit(0) }
+    recycled = ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder()).also { it.limit(0) }
     appConfigure?.let { method -> appBridgeTarget?.let { target ->
       runCatching { method.invoke(target, inputAudioFormat.channelCount, inputAudioFormat.sampleRate) }
     } }
@@ -41,15 +48,15 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
 
   override fun queueInput(input: ByteBuffer) {
     val bytes = input.remaining()
-    if (output.capacity() < bytes) {
-      output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+    if (work.capacity() < bytes) {
+      work = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
     }
-    output.clear()
+    work.clear()
     if (format.encoding == C.ENCODING_PCM_FLOAT) {
-      while (input.hasRemaining()) output.put(input.get())
-      output.flip()
+      while (input.hasRemaining()) work.put(input.get())
+      work.flip()
       appBridgeFloat?.let { method -> appBridgeTarget?.let { target ->
-        runCatching { method.invoke(target, output, output.remaining(), format.channelCount, format.sampleRate) }
+        runCatching { method.invoke(target, work, work.remaining(), format.channelCount, format.sampleRate) }
       } }
     } else {
       val pcm = input.order(ByteOrder.LITTLE_ENDIAN)
@@ -61,14 +68,18 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
         } else {
           value
         }
-        output.putShort(sample.toShort())
+        work.putShort(sample.toShort())
         previousSample = sample
       }
-      output.flip()
+      work.flip()
       appBridge16?.let { method -> appBridgeTarget?.let { target ->
-        runCatching { method.invoke(target, output, output.remaining(), format.channelCount, format.sampleRate) }
+        runCatching { method.invoke(target, work, work.remaining(), format.channelCount, format.sampleRate) }
       } }
     }
+    val completed = work
+    work = recycled
+    recycled = output
+    output = completed
   }
 
   override fun queueEndOfStream() {
@@ -78,6 +89,7 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   override fun getOutput(): ByteBuffer {
     val result = output
     output = EMPTY_BUFFER
+    recycled = result
     return result
   }
 
@@ -86,6 +98,10 @@ internal class NourPcmBridgeAudioProcessor : AudioProcessor {
   override fun flush() {
     output.clear()
     output.limit(0)
+    work.clear()
+    work.limit(0)
+    recycled.clear()
+    recycled.limit(0)
     inputEnded = false
     previousSample = 0
   }

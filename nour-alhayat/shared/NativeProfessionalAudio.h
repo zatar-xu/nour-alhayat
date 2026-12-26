@@ -22,6 +22,8 @@ class NativeProfessionalAudio final
   void setCoreParameters(jsi::Runtime& rt, double sessionId, double inputGainDb,
                          double outputGainDb, double pan, double limiterCeilingDb,
                          double limiterReleaseMs, bool bypass);
+  void beginParameterBatch(jsi::Runtime& rt, double sessionId);
+  void endParameterBatch(jsi::Runtime& rt, double sessionId);
   void setEqBand(jsi::Runtime& rt, double sessionId, double bandIndex, double frequencyHz,
                  double gainDb, double q, bool enabled);
   void setEqBandAdvanced(jsi::Runtime& rt, double sessionId, double bandIndex, double frequencyHz,

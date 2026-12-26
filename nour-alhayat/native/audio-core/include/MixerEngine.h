@@ -225,6 +225,8 @@ class MixerEngine final {
 
   void prepare(double sampleRate, int maximumBlockSize, int channels);
   void reset() noexcept;
+  void beginParameterBatch() noexcept;
+  void endParameterBatch() noexcept;
   void setParameters(const MixerParameters& parameters);
   [[nodiscard]] MixerParameters parameters() const noexcept {
     std::lock_guard<std::mutex> lock(parameterMutex_);
@@ -260,6 +262,7 @@ class MixerEngine final {
 
   double sampleRate_ = 44100.0;
   int channels_ = 2;
+  int parameterBatchDepth_ = 0;
   MixerParameters parameters_{};
   juce::dsp::Gain<float> inputGain_;
   juce::dsp::Gain<float> outputGain_;

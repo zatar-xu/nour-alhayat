@@ -12,6 +12,8 @@ export interface Spec extends TurboModule {
     limiterReleaseMs: number,
     bypass: boolean,
   ) => void;
+  readonly beginParameterBatch: (sessionId: number) => void;
+  readonly endParameterBatch: (sessionId: number) => void;
   readonly setEqBand: (
     sessionId: number,
     bandIndex: number,

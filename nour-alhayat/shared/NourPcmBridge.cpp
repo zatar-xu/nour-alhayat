@@ -22,11 +22,21 @@ int preparedRate = 0;
 int preparedChannels = 0;
 MixerParameters currentParameters{};
 bool hasParameters = false;
+int parameterBatchDepth = 0;
+MixerParameters pendingParameters{};
+bool hasPendingParameters = false;
 }
 
 void setParameters(const MixerParameters& parameters) {
   updating.store(true, std::memory_order_release);
   std::lock_guard lock(mutex);
+  currentParameters = parameters;
+  hasParameters = true;
+  if (parameterBatchDepth > 0) {
+    pendingParameters = parameters;
+    hasPendingParameters = true;
+    return;
+  }
   if (!prepared) {
     engine.prepare(48000.0, 8192, 2);
     buffer.setSize(2, 8192, false, false, true);
@@ -35,8 +45,33 @@ void setParameters(const MixerParameters& parameters) {
     preparedChannels = 2;
   }
   engine.setParameters(parameters);
-  currentParameters = parameters;
-  hasParameters = true;
+  updating.store(false, std::memory_order_release);
+}
+
+void beginParameterBatch() noexcept {
+  std::lock_guard lock(mutex);
+  ++parameterBatchDepth;
+  updating.store(true, std::memory_order_release);
+}
+
+void endParameterBatch() noexcept {
+  std::lock_guard lock(mutex);
+  if (parameterBatchDepth == 0) return;
+  --parameterBatchDepth;
+  if (parameterBatchDepth != 0) return;
+  if (hasPendingParameters) {
+    if (!prepared) {
+      engine.prepare(48000.0, 8192, 2);
+      buffer.setSize(2, 8192, false, false, true);
+      prepared = true;
+      preparedRate = 48000;
+      preparedChannels = 2;
+    }
+    engine.setParameters(pendingParameters);
+    currentParameters = pendingParameters;
+    hasParameters = true;
+    hasPendingParameters = false;
+  }
   updating.store(false, std::memory_order_release);
 }
 
@@ -75,7 +110,9 @@ bool processPcm16(void* data, int bytes, int channels, int sampleRate) noexcept 
     for (int sample = 0; sample < samples; ++sample)
       dst[sample] = static_cast<float>(pcm[sample * channels + channel]) / 32768.0f;
   }
-  buffer.setSize(channels, samples, true, false, true);
+  // The buffer was allocated during configurePcm. Resize only its active
+  // region; never clear/reallocate from the Media3 audio callback.
+  buffer.setSize(channels, samples, false, false, false);
   engine.process(buffer);
   for (int sample = 0; sample < samples; ++sample) {
     for (int channel = 0; channel < channels; ++channel) {
@@ -103,7 +140,7 @@ bool processPcmFloat(void* data, int bytes, int channels, int sampleRate) noexce
     for (int sample = 0; sample < samples; ++sample)
       dst[sample] = std::clamp(pcm[sample * channels + channel], -1.0f, 1.0f);
   }
-  buffer.setSize(channels, samples, true, false, true);
+  buffer.setSize(channels, samples, false, false, false);
   engine.process(buffer);
   auto* output = static_cast<float*>(data);
   for (int sample = 0; sample < samples; ++sample)

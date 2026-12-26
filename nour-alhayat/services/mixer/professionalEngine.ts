@@ -34,6 +34,9 @@ export class ProfessionalMixerSession {
     this.native.setEqBandsAdvanced(this.id, encoded);
   }
 
+  beginParameterBatch(): void { this.native.beginParameterBatch(this.id); }
+  endParameterBatch(): void { this.native.endParameterBatch(this.id); }
+
   setNoiseGate(config: {enabled: boolean; thresholdDb: number; attackMs: number; holdMs: number; releaseMs: number; rangeDb: number}): void { this.native.setNoiseGate(this.id, config.enabled, config.thresholdDb, config.attackMs, config.holdMs, config.releaseMs, config.rangeDb); }
   setExpander(config: {enabled: boolean; thresholdDb: number; ratio: number; attackMs: number; releaseMs: number; rangeDb: number}): void { this.native.setExpander(this.id, config.enabled, config.thresholdDb, config.ratio, config.attackMs, config.releaseMs, config.rangeDb); }
   setMultibandCompressor(config: {enabled: boolean; lowCrossoverHz: number; highCrossoverHz: number; thresholdDb: [number, number, number]; ratio: [number, number, number]; attackMs: number; releaseMs: number; makeupGainDb: number}): void { this.native.setMultibandCompressor(this.id, config.enabled, config.lowCrossoverHz, config.highCrossoverHz, ...config.thresholdDb, ...config.ratio, config.attackMs, config.releaseMs, config.makeupGainDb); }

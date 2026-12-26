@@ -33,7 +33,13 @@ clone_ref lsp-dsp-lib https://github.com/lsp-plugins/lsp-dsp-lib.git master
 # minimum required by that backend.
 KFR_VEC="$DEST/kfr/include/kfr/simd/vec.hpp"
 if [[ -f "$KFR_VEC" ]]; then
-  sed -i 's/struct alignas(next_poweroftwo(sizeof(T)) \* next_poweroftwo(N)) portable_vec/struct alignas(16) portable_vec/' "$KFR_VEC"
+  # KFR 7.3 spells this with whitespace that has changed between source
+  # snapshots. Match the declaration rather than one exact formatting.
+  sed -E -i 's/struct alignas\(next_poweroftwo\(sizeof\(T\)\)[[:space:]]*\*[[:space:]]*next_poweroftwo\(N\)\)[[:space:]]+portable_vec/struct alignas(16) portable_vec/' "$KFR_VEC"
+  grep -Eq 'struct alignas\(16\)[[:space:]]+portable_vec' "$KFR_VEC" || {
+    echo "KFR portable_vec alignment patch did not apply" >&2
+    exit 1
+  }
 fi
 
 printf 'NOUR_REALTIME_DSP_ROOT=%s\n' "$DEST"

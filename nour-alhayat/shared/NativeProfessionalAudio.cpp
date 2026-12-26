@@ -78,6 +78,22 @@ void NativeProfessionalAudio::setCoreParameters(jsi::Runtime&, double sessionId,
   nour::audio::pcm_bridge::setParameters(parameters);
 }
 
+void NativeProfessionalAudio::beginParameterBatch(jsi::Runtime&, double sessionId) {
+  std::lock_guard lock(mutex_);
+  auto* session = findSession(sessionId);
+  if (session == nullptr) throw std::invalid_argument("Unknown audio session");
+  session->beginParameterBatch();
+  nour::audio::pcm_bridge::beginParameterBatch();
+}
+
+void NativeProfessionalAudio::endParameterBatch(jsi::Runtime&, double sessionId) {
+  std::lock_guard lock(mutex_);
+  auto* session = findSession(sessionId);
+  if (session == nullptr) throw std::invalid_argument("Unknown audio session");
+  session->endParameterBatch();
+  nour::audio::pcm_bridge::endParameterBatch();
+}
+
 void NativeProfessionalAudio::setEqBand(jsi::Runtime&, double sessionId, double bandIndex,
                                         double frequencyHz, double gainDb, double q,
                                         bool enabled) {

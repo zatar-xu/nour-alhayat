@@ -303,6 +303,7 @@ export default function MixerScreen() {
       const session = professionalSession.current;
       if (!session) return;
       try {
+        session.beginParameterBatch();
         session.apply(liveMixer, fx, studioReverbMode);
         session.setNoiseGate(noiseGate);
         session.setExpander(expander);
@@ -322,7 +323,9 @@ export default function MixerScreen() {
         session.setEqBandsAdvanced(eq31.map((gain, index) => ({ frequencyHz: EQ_FREQUENCIES[index], gainDb: gain, q: 0.707, enabled: gain !== 0 || (eqFilterTypes[index] ?? 0) !== 0, filterType: eqFilterTypes[index] ?? 0 })));
         session.setRouting(-60 + auxSend * 60, (auxReturn - 0.5) * 24, stereoWidth * 2);
         session.setRoutingAdvanced(0, -60 + auxSend * 60, (auxReturn - 0.5) * 24, auxSend);
+        session.endParameterBatch();
       } catch {
+        try { session.endParameterBatch(); } catch { /* session may have gone away */ }
         // A native session can disappear during Android audio-route changes;
         // keep the JS screen alive and let the next state transaction retry.
         lastProfessionalSignature.current = '';

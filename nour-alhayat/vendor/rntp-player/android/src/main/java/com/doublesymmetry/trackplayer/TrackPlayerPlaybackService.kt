@@ -327,6 +327,10 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
 
     val pcmProcessor = NourPcmBridgeAudioProcessor()
     val audioSink = DefaultAudioSink.Builder(this)
+      // Custom PCM processors are bypassed by audio offload/passthrough. Keep
+      // the same decoded PCM path so JUCE mixer changes always reach output.
+      .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
+      .setEnableFloatOutput(false)
       .setAudioProcessors(arrayOf(pcmProcessor))
       .build()
     // Media3 1.11 no longer exposes ExoPlayer.Builder.setAudioSink. Inject the
