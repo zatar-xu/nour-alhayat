@@ -9,7 +9,7 @@ import Video, { VideoRef } from 'react-native-video';
 import { AppText } from '@/components/ui/AppText';
 import { IconButton } from '@/components/ui/IconButton';
 import { useTheme } from '@/providers/ThemeProvider';
-import { downloadHymn, downloadHymnMedia, getHymnProxyStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
+import { downloadHymn, downloadHymnMedia, getHymnProxyStreamUrl, getHymnStreamUrl, isHymnDownloaded } from '@/services/hymns/downloader';
 import { addToLibrary } from '@/services/storage/hymnsLibrary';
 import { addHymnToQueue, getHymnQueue, isHymnLiked, toggleHymnLiked } from '@/services/storage/hymnPreferences';
 import { addHymnToPlaylist, getHymnPlaylists } from '@/services/storage/hymnPlaylists';
