@@ -108,14 +108,9 @@ if(NOUR_EXTERNAL_DSP_RUNTIME)
     # KFR 7.3 is a released, reproducible provider and requires C++20.
     target_compile_features(nour_audio_core PUBLIC cxx_std_20)
     target_include_directories(nour_audio_core PUBLIC "${NOUR_EXTERNAL_DSP_ROOT}/kfr/include")
-    # KFR is header-only. Force its portable backend for the CI compiler and
-    # Android cross builds; the adapter remains active, without target-SIMD
-    # alignas assumptions that are not valid across those toolchains.
-    target_compile_definitions(nour_audio_core PUBLIC
-      NOUR_HAS_KFR=1
-      KFR_FORCE_GENERIC_CPU=1
-      KFR_ARCH_NAME=generic
-      CMT_FORCE_NON_CLANG=1)
+    # KFR is header-only. Let KFR select the host/toolchain SIMD backend; its
+    # generic backend is not compatible with GCC 11's x86 intrinsic wrappers.
+    target_compile_definitions(nour_audio_core PUBLIC NOUR_HAS_KFR=1)
   endif()
   if(EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-dsp-units/include/lsp-plug.in/dsp-units/util/Depopper.h"
      AND EXISTS "${NOUR_EXTERNAL_DSP_ROOT}/lsp-common-lib/include/lsp-plug.in/common/types.h"
