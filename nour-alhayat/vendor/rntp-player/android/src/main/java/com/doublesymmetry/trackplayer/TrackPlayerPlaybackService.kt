@@ -329,7 +329,6 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
     val audioSink = DefaultAudioSink.Builder(this)
       // Custom PCM processors are bypassed by audio offload/passthrough. Keep
       // the same decoded PCM path so JUCE mixer changes always reach output.
-      .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
       .setEnableFloatOutput(false)
       .setAudioProcessors(arrayOf(pcmProcessor))
       .build()
