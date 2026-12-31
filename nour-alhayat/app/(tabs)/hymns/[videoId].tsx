@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Image, Linking, Platform, Pressable, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import TrackPlayer, { Event, RepeatMode } from '@nour/rntp-player';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import Video, { VideoRef } from 'react-native-video';
 import { AppText } from '@/components/ui/AppText';
 import { IconButton } from '@/components/ui/IconButton';
@@ -22,6 +23,7 @@ import { getLocalHymnProgress, pauseLocalHymn, playLocalHymn, resumeLocalHymn, s
 import { clearHymnPlaybackPosition, loadHymnPlaybackPosition, saveHymnPlaybackPosition } from '@/services/hymns/playbackStore';
 import { touchHymnCacheAsset } from '@/services/storage/hymnManifestStore';
 import { warmAutoMixer } from '@/services/mixer/autoMixer';
+import { MIXXX_ANDROID_DOWNLOAD_URL, openHymnInMixxx } from '@/services/hymns/mixxxIntegration';
 
 const VISUAL_MODE_PREFIX = 'hymn-visual-mode:';
 const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -52,6 +54,7 @@ export default function HymnPlayer() {
   const [resumeAt, setResumeAt] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [openingMixxx, setOpeningMixxx] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [visualMode, setVisualMode] = useState<'image' | 'video'>('video');
@@ -311,6 +314,26 @@ export default function HymnPlayer() {
     finally { setDownloading(false); }
   };
 
+  const handleOpenMixxx = async () => {
+    if (!videoId || openingMixxx) return;
+    if (Platform.OS !== 'android') {
+      Alert.alert('Mixxx متاح على Android', 'زر ميكسر يفتح تطبيق Mixxx Android فقط.');
+      return;
+    }
+    setOpeningMixxx(true);
+    try {
+      const result = await openHymnInMixxx({ videoId, title: title ?? 'ترنيمة', channelTitle: '', thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, publishedAt: '' });
+      if (!result.opened) {
+        Alert.alert('Mixxx غير مثبت', 'ثبّت Mixxx Android ثم أعد المحاولة. سيتم نقل ملف MP3 فقط عند فتحه.', [
+          { text: 'تنزيل Mixxx', onPress: () => { void Linking.openURL(MIXXX_ANDROID_DOWNLOAD_URL); } },
+          { text: 'إلغاء', style: 'cancel' },
+        ]);
+      }
+    } catch (error) {
+      Alert.alert('تعذر فتح Mixxx', error instanceof Error ? error.message : 'تحقق من تثبيت Mixxx Android واتصال الإنترنت.');
+    } finally { setOpeningMixxx(false); }
+  };
+
   if (!videoId || (!sourceUri && !streamError)) return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><AppText style={{ padding: 24 }}>جارٍ التحميل...</AppText></SafeAreaView>;
   if (streamError) return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background, justifyContent: 'center', padding: 24 }}><AppText variant="title" align="center">تعذر تشغيل الترنيمة</AppText><AppText variant="bodySmall" color="secondary" align="center" style={{ marginTop: 12 }}>{streamError}</AppText><Pressable onPress={() => { setStreamError(null); setSourceUri(null); void getHymnStreamUrl(videoId).then(setSourceUri).catch((cause) => setStreamError(cause instanceof Error ? cause.message : 'تعذر تشغيل الترنيمة')); }} style={{ alignSelf: 'center', marginTop: 20, paddingHorizontal: 20, paddingVertical: 12, backgroundColor: theme.colors.primary, borderRadius: theme.radius.md }}><AppText style={{ color: theme.colors.surface }}>إعادة المحاولة</AppText></Pressable></SafeAreaView>;
   const rates = [1, 1.25, 1.5, 2, 0.75];
@@ -335,6 +358,7 @@ export default function HymnPlayer() {
       <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-around', alignItems: 'center', marginBottom: 10 }}>
         <IconButton name={liked ? 'heart' : 'heart-outline'} color={liked ? '#FF0033' : '#FFF'} onPress={() => { void handleLike(); }} />
         <IconButton name="download-outline" color="#FFF" onPress={handleDownload} />
+        <Pressable accessibilityRole="button" accessibilityLabel="فتح في Mixxx" disabled={openingMixxx} onPress={() => { void handleOpenMixxx(); }} style={{ alignItems: 'center', opacity: openingMixxx ? 0.55 : 1 }}><Ionicons name="disc-outline" size={22} color="#FFF" /><AppText variant="caption" style={{ color: '#FFF', marginTop: 2 }}>{openingMixxx ? '...' : 'ميكسر'}</AppText></Pressable>
         <IconButton name="share-social-outline" color="#FFF" onPress={() => { void Share.share({ message: `استمع إلى ${title ?? 'هذه الترنيمة'}` }); }} />
         <IconButton name="list-outline" color="#FFF" onPress={() => { void handleQueue(); }} />
         <IconButton name="chatbubble-ellipses-outline" color={playerTab === 'lyrics' ? '#FF0033' : '#FFF'} onPress={() => { setPlayerTab('lyrics'); setShowLyrics(true); void loadLyrics(duration); }} />

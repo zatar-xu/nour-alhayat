@@ -1,0 +1,39 @@
+name: Mixxx hymn handoff validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/(tabs)/hymns/[videoId].tsx'
+      - 'app/(tabs)/_layout.tsx'
+      - 'services/hymns/mixxxIntegration.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/mixxx-integration.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies on GitHub runner
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Type-check integration
+        run: npx tsc --noEmit
+      - name: Validate Expo config
+        run: npx expo config --json >/tmp/expo-config.json
+      - name: Verify Mixxx handoff contract
+        run: |
+          grep -q "org.mixxx" services/hymns/mixxxIntegration.ts
+          grep -q "audio/mpeg" services/hymns/mixxxIntegration.ts
+          grep -q "getContentUriAsync" services/hymns/mixxxIntegration.ts
+          ! grep -q 'name="mixer"' 'app/(tabs)/_layout.tsx'
+          git diff --check
