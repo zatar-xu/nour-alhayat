@@ -8,7 +8,6 @@ const items = [
   ['/bible', 'الكتاب', 'book-outline'],
   ['/agpeya', 'الأجبية', 'flame-outline'],
   ['/hymns', 'الترانيم', 'musical-notes-outline'],
-  ['/mixer', 'الميكسر', 'mic-outline'],
 ] as const;
 
 export default function WebBottomNav() {

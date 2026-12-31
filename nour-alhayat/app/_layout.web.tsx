@@ -14,7 +14,6 @@ import AgpeyaHour from './(tabs)/agpeya/[hour]';
 import HymnsHome from './(tabs)/hymns/index';
 import HymnsLibrary from './(tabs)/hymns/library';
 import HymnVideo from './(tabs)/hymns/[videoId].web';
-import Mixer from './(tabs)/mixer';
 import Settings from './(tabs)/settings';
 import WebBottomNav from '@/components/web/WebBottomNav';
 
@@ -32,7 +31,6 @@ export default function WebRootLayout() {
     : segments[0] === 'hymns' && segments.length === 1 ? <HymnsHome />
     : segments[0] === 'hymns' && segments[1] === 'library' ? <HymnsLibrary />
     : segments[0] === 'hymns' ? <HymnVideo />
-    : segments[0] === 'mixer' ? <Mixer />
     : segments[0] === 'settings' ? <Settings />
     : null;
   useEffect(() => {
