@@ -18,7 +18,6 @@
     {"id":"soundtouch","role":"offline/worker tempo and pitch processing","url":"https://github.com/RPCS3/soundtouch.git","ref":"master","license":"LGPL-2.1"}
   ],
   "mobileUi": [
-    {"id":"react-native-reanimated","role":"UI animation and gestures","source":"package.json","version":"4.7.1"},
-    {"id":"@shopify/react-native-skia","role":"spectrum, waveform and routing graph rendering","source":"package.json","version":"2.13.1"}
+    {"id":"react-native-reanimated","role":"UI animation and gestures","source":"package.json","version":"4.7.1"}
   ]
 }

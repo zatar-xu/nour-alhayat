@@ -16,5 +16,12 @@
       "@utils/*": ["./utils/*"],
       "@providers/*": ["./providers/*"]
     }
-  }
+  },
+  "exclude": [
+    "services/mixer/**",
+    "components/mixer/**",
+    "services/hymns/remixEngine.ts",
+    "services/hymns/remixExport.ts",
+    "services/audioEnhancement/**"
+  ]
 }

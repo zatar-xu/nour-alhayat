@@ -266,7 +266,9 @@ async function proxyMuxedVideo(req, res) {
   }
 }
 
+app.get('/', (_req, res) => res.json({ ok: true, service: 'nour-alhayat-hymns', endpoints: ['/health', '/api/stream', '/api/video-stream', '/api/lyrics'] }));
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'nour-alhayat-hymns' }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'nour-alhayat-hymns' }));
 app.get('/ready', async (_req, res) => {
   const providers = await hymnSearch.health();
   res.json({ ok: true, service: 'nour-alhayat-hymns', cache: { metadata: metadataCacheDir, media: mediaCacheDir }, providers });

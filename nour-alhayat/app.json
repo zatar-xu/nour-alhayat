@@ -39,27 +39,7 @@
           "image": "./assets/splash.png",
           "resizeMode": "contain"
         }
-      ],
-      [
-        "react-native-audio-api",
-        {
-          "iosBackgroundMode": true,
-          "iosMicrophonePermission": "يحتاج نور الحياة إلى الميكروفون لتشغيل الميكسر.",
-          "androidPermissions": [
-            "android.permission.RECORD_AUDIO",
-            "android.permission.MODIFY_AUDIO_SETTINGS",
-            "android.permission.FOREGROUND_SERVICE",
-            "android.permission.FOREGROUND_SERVICE_MICROPHONE"
-          ],
-          "androidForegroundService": true,
-          "androidFSTypes": [
-            "microphone"
-          ]
-        }
-      ],
-      "./plugins/withAudioEffectsAndroid",
-      "./plugins/withNativeProfessionalAudioIOS",
-      "rns-audiomix"
+      ]
     ],
     "experiments": {
       "typedRoutes": true

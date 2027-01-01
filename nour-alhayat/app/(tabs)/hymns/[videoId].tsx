@@ -22,7 +22,6 @@ import { LyricsBottomSheet } from '@/components/player/LyricsBottomSheet';
 import { getLocalHymnProgress, pauseLocalHymn, playLocalHymn, resumeLocalHymn, seekLocalHymn, stopLocalHymn } from '@/services/hymns/effectsPlayer';
 import { clearHymnPlaybackPosition, loadHymnPlaybackPosition, saveHymnPlaybackPosition } from '@/services/hymns/playbackStore';
 import { touchHymnCacheAsset } from '@/services/storage/hymnManifestStore';
-import { warmAutoMixer } from '@/services/mixer/autoMixer';
 import { MIXXX_ANDROID_DOWNLOAD_URL, openHymnInMixxx } from '@/services/hymns/mixxxIntegration';
 
 const VISUAL_MODE_PREFIX = 'hymn-visual-mode:';
@@ -81,7 +80,9 @@ export default function HymnPlayer() {
       // Prime the shared native session before RNTP receives the first PCM
       // buffer. This is intentionally fire-and-forget: playback starts at
       // once, while the default/persisted mixer graph is installed in parallel.
-      warmAutoMixer();
+      // In video mode the video owns the audible track. RNTP is only started
+      // for image mode, preventing a muted/duplicated second audio session.
+      if (visualMode === 'video') return;
       if (localEffects) {
         if (videoId) void touchHymnCacheAsset(videoId, 'audio');
         await playLocalHymn(sourceUri, resumeAtRef.current);
@@ -96,6 +97,7 @@ export default function HymnPlayer() {
     };
     void start().catch(() => { if (!cancelled) setStreamError('تعذر تهيئة مشغل الصوت أو المؤثرات'); });
     const timer = setInterval(() => {
+      if (visualMode === 'video') return;
       const snapshot = localEffects ? getLocalHymnProgress() : TrackPlayer.getProgress();
       setCurrent(snapshot.position);
       if (videoId) void saveHymnPlaybackPosition(videoId, snapshot.position, snapshot.duration);
@@ -104,7 +106,7 @@ export default function HymnPlayer() {
       const isPlaying = localEffects ? getLocalHymnProgress().playing : TrackPlayer.isPlaying();
       if (isPlaying !== !paused) setPaused(!isPlaying);
     }, 250);
-    const stateSub = TrackPlayer.addEventListener(Event.PlaybackStateChanged, (event: any) => { if (!localEffects && event.state === 'ended') void playNext(); });
+    const stateSub = TrackPlayer.addEventListener(Event.PlaybackStateChanged, (event: any) => { if (visualMode !== 'video' && !localEffects && event.state === 'ended') void playNext(); });
     const errorSub = TrackPlayer.addEventListener(Event.PlaybackError, () => {
       if (!localEffects && videoId && sourceUri !== getHymnProxyStreamUrl(videoId, 'audio')) {
         setSourceUri(getHymnProxyStreamUrl(videoId, 'audio'));
@@ -112,8 +114,8 @@ export default function HymnPlayer() {
         setStreamError('تعذر تشغيل مصدر الصوت');
       }
     });
-    return () => { cancelled = true; clearInterval(timer); stateSub.remove(); errorSub.remove(); if (localEffects) void stopLocalHymn(); else void TrackPlayer.pause(); };
-  }, [sourceUri]);
+    return () => { cancelled = true; clearInterval(timer); stateSub.remove(); errorSub.remove(); if (visualMode !== 'video') { if (localEffects) void stopLocalHymn(); else void TrackPlayer.pause(); } };
+  }, [sourceUri, visualMode]);
 
   useEffect(() => {
     let active = true;
@@ -243,6 +245,9 @@ export default function HymnPlayer() {
     setVisualError(null);
     requestAnimationFrame(() => visualVideoRef.current?.seek(current || resumeAt));
     if (sourceUri?.startsWith('file://') || sourceUri?.startsWith('/')) void seekLocalHymn(current || resumeAt); else TrackPlayer.seekTo(current || resumeAt);
+    if (next === 'video') {
+      void TrackPlayer.pause();
+    }
     setPaused(false);
     setVisualMode(next);
     if (videoId) void AsyncStorage.setItem(`${VISUAL_MODE_PREFIX}${videoId}`, next);
@@ -349,7 +354,7 @@ export default function HymnPlayer() {
     </View>
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', width: '100%' }}>
       <View style={{ position: 'relative', width: '100%' }}>
-        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted rate={rate} resizeMode="contain" progressUpdateInterval={500} onLoad={({ duration: loadedDuration }) => { if (videoId && visualUri.startsWith('file://')) void touchHymnCacheAsset(videoId, 'video'); if (!duration) setDuration(loadedDuration); void loadLyrics(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => { if (Math.abs(currentTime - current) > 2) visualVideoRef.current?.seek(current); }} onEnd={() => { if (videoId) void clearHymnPlaybackPosition(videoId); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); setPaused(false); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
+        {visualMode === 'video' && visualUri && !visualError ? <Video key={visualUri} ref={visualVideoRef} source={{ uri: visualUri }} style={{ width: '100%', aspectRatio: 16 / 9 }} paused={paused} muted={false} rate={rate} resizeMode="contain" progressUpdateInterval={500} onLoad={({ duration: loadedDuration }) => { if (videoId && visualUri.startsWith('file://')) void touchHymnCacheAsset(videoId, 'video'); if (!duration) setDuration(loadedDuration); void loadLyrics(loadedDuration); const position = Math.max(current, resumeAt); if (position > 0) { visualVideoRef.current?.seek(position); setCurrent(position); } }} onProgress={({ currentTime }) => { setCurrent(currentTime); if (videoId && Math.abs(currentTime - lastPersistedPositionRef.current) >= 2) { lastPersistedPositionRef.current = currentTime; void saveHymnPlaybackPosition(videoId, currentTime, duration); } }} onEnd={() => { if (videoId) void clearHymnPlaybackPosition(videoId); void playNext(); }} onError={() => { setVisualError('تعذر تشغيل الفيديو؛ تم الرجوع لصورة الغلاف'); setVisualMode('image'); setPaused(false); }} /> : <Image source={{ uri: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }} style={{ width: '100%', aspectRatio: 16 / 9 }} resizeMode="contain" />}
         {visualMode === 'video' && visualUri && !visualError && <Pressable accessibilityRole="button" accessibilityLabel="ملء الشاشة" onPress={() => { visualVideoRef.current?.presentFullscreenPlayer(); }} style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: 'rgba(0,0,0,.65)', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 }}><AppText variant="caption" style={{ color: '#FFF' }}>ملء الشاشة</AppText></Pressable>}
       </View>
     </View>
